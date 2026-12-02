@@ -126,7 +126,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "benchmark": "node benchmarks/run.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
