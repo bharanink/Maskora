@@ -2,23 +2,30 @@
  * Iterative, immutable, getter-safe traversal engine for Maskora.
  */
 
-import { maskCreditCard, maskEmail, maskPhone, maskToken } from '../strategies/index';
+import { maskGeneric } from '../strategies/index';
 import {
   MaskoraError,
   defineSafeProperty,
   getOwnDataProperty,
   getOwnEnumerableDataEntries,
 } from '../utils/safe-object';
-import { type ResolvedMaskoraConfig } from './config';
+import { type ResolvedMaskoraOptions } from './config';
 import {
-  detectSensitiveField,
+  applyCustomPatterns,
   detectSensitiveValue,
   isCreditCardValue,
   isEmailValue,
   isJwtLikeToken,
   isPhoneValue,
 } from './detector';
-import { applyCategoryMask, matchSensitiveKey, type SensitiveCategory } from './rules';
+import {
+  applyCategoryMask,
+  executeCustomStrategy,
+  matchCustomSensitiveKey,
+  matchCustomStrategy,
+  matchSensitiveKey,
+  type SensitiveCategory,
+} from './rules';
 
 export interface MaskedError {
   readonly name: string;
@@ -27,11 +34,16 @@ export interface MaskedError {
   readonly [key: string]: unknown;
 }
 
+interface InheritedContext {
+  readonly isCustomKey: boolean;
+  readonly category: SensitiveCategory | null;
+}
+
 interface ProcessFrame {
   readonly kind: 'process';
   readonly value: unknown;
   readonly key: string | undefined;
-  readonly inheritedCategory: SensitiveCategory | null;
+  readonly inherited: InheritedContext;
   readonly depth: number;
   readonly assign: (maskedValue: unknown) => void;
 }
@@ -49,10 +61,15 @@ interface FinalizeMapEntryFrame {
 
 type StackFrame = ProcessFrame | ExitFrame | FinalizeMapEntryFrame;
 
+const NO_INHERITED: InheritedContext = Object.freeze({
+  isCustomKey: false,
+  category: null,
+});
+
 const TRAILING_PUNCTUATION = new Set(['.', ',', ';', ')', ']', '}', '!', '?', ':', '"', "'"]);
 const LEADING_PUNCTUATION = new Set(['(', '[', '{', '"', "'"]);
 
-function sanitizeTokenInMessage(token: string): string {
+function sanitizeTokenInMessage(token: string, options: ResolvedMaskoraOptions): string {
   let start = 0;
   let end = token.length;
 
@@ -70,14 +87,14 @@ function sanitizeTokenInMessage(token: string): string {
   const core = token.slice(start, end);
   let maskedCore: string | null = null;
 
-  if (isJwtLikeToken(core)) {
-    maskedCore = maskToken(core);
-  } else if (isEmailValue(core)) {
-    maskedCore = maskEmail(core);
-  } else if (isCreditCardValue(core)) {
-    maskedCore = maskCreditCard(core);
-  } else if (isPhoneValue(core)) {
-    maskedCore = maskPhone(core);
+  if (options.detectors.jwt && isJwtLikeToken(core)) {
+    maskedCore = String(applyCategoryMask('token', core, options));
+  } else if (options.detectors.email && isEmailValue(core)) {
+    maskedCore = String(applyCategoryMask('email', core, options));
+  } else if (options.detectors.creditCard && isCreditCardValue(core)) {
+    maskedCore = String(applyCategoryMask('creditCard', core, options));
+  } else if (options.detectors.phone && isPhoneValue(core)) {
+    maskedCore = String(applyCategoryMask('phone', core, options));
   }
 
   if (maskedCore === null) {
@@ -87,24 +104,28 @@ function sanitizeTokenInMessage(token: string): string {
   return `${token.slice(0, start)}${maskedCore}${token.slice(end)}`;
 }
 
-function sanitizeErrorMessage(message: string): string {
+function sanitizeErrorMessage(message: string, options: ResolvedMaskoraOptions): string {
   if (message.length === 0) {
     return message;
   }
 
-  // Handle standalone multi-token values such as space-separated card numbers or formatted phones
-  if (isCreditCardValue(message)) {
-    return maskCreditCard(message);
+  const afterCustomPatterns =
+    options.customPatterns.length > 0
+      ? applyCustomPatterns(message, options.customPatterns)
+      : message;
+
+  if (options.detectors.creditCard && isCreditCardValue(afterCustomPatterns)) {
+    return String(applyCategoryMask('creditCard', afterCustomPatterns, options));
   }
-  if (isPhoneValue(message)) {
-    return maskPhone(message);
+  if (options.detectors.phone && isPhoneValue(afterCustomPatterns)) {
+    return String(applyCategoryMask('phone', afterCustomPatterns, options));
   }
 
-  const parts = message.split(' ');
+  const parts = afterCustomPatterns.split(' ');
   for (let i = 0; i < parts.length; i += 1) {
     const part = parts[i] ?? '';
     if (part.length > 0) {
-      parts[i] = sanitizeTokenInMessage(part);
+      parts[i] = sanitizeTokenInMessage(part, options);
     }
   }
 
@@ -137,55 +158,6 @@ function readSafeErrorMessage(err: Error): string {
   return '';
 }
 
-function resolveEffectiveCategory(
-  key: string | undefined,
-  value: unknown,
-  inheritedCategory: SensitiveCategory | null,
-): SensitiveCategory | null {
-  if (key !== undefined) {
-    const keyCategory = matchSensitiveKey(key);
-    if (keyCategory !== null) {
-      return keyCategory;
-    }
-  }
-
-  const valueCategory = detectSensitiveValue(value);
-  if (valueCategory !== null) {
-    return valueCategory;
-  }
-
-  return inheritedCategory;
-}
-
-function maskPrimitiveOrOpaque(
-  value: unknown,
-  key: string | undefined,
-  inheritedCategory: SensitiveCategory | null,
-  replacement: string,
-): unknown {
-  if (value === null || value === undefined) {
-    return value;
-  }
-
-  if (typeof value === 'function') {
-    return '[Function]';
-  }
-
-  const directCategory = detectSensitiveField(key, value);
-  if (directCategory !== null) {
-    return applyCategoryMask(directCategory, value, replacement);
-  }
-
-  if (
-    inheritedCategory !== null &&
-    (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint')
-  ) {
-    return applyCategoryMask(inheritedCategory, value, replacement);
-  }
-
-  return value;
-}
-
 function cloneTypedBuffer(view: ArrayBufferView): Uint8Array | DataView {
   const copy = new Uint8Array(view.byteLength);
   copy.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
@@ -195,11 +167,138 @@ function cloneTypedBuffer(view: ArrayBufferView): Uint8Array | DataView {
   return copy;
 }
 
+interface KeyRuleResolution {
+  readonly customStrategy: ((value: unknown) => string) | null;
+  readonly isCustomSensitiveKey: boolean;
+  readonly builtInCategory: SensitiveCategory | null;
+}
+
+function resolveKeyRules(
+  key: string | undefined,
+  options: ResolvedMaskoraOptions,
+): KeyRuleResolution {
+  if (key === undefined) {
+    return {
+      customStrategy: null,
+      isCustomSensitiveKey: false,
+      builtInCategory: null,
+    };
+  }
+
+  return {
+    customStrategy: matchCustomStrategy(key, options.customStrategies),
+    isCustomSensitiveKey: matchCustomSensitiveKey(key, options.sensitiveKeys),
+    builtInCategory: matchSensitiveKey(key),
+  };
+}
+
+function maskLeafValue(
+  value: unknown,
+  rules: KeyRuleResolution,
+  inherited: InheritedContext,
+  options: ResolvedMaskoraOptions,
+): unknown {
+  if (value === null || value === undefined) {
+    return value;
+  }
+
+  if (typeof value === 'function') {
+    if (rules.customStrategy !== null) {
+      return executeCustomStrategy(
+        rules.customStrategy,
+        value,
+        options.strategies.generic.replacement,
+      );
+    }
+    if (rules.isCustomSensitiveKey) {
+      return maskGeneric(value, options.strategies.generic.replacement);
+    }
+    if (rules.builtInCategory !== null) {
+      return applyCategoryMask(rules.builtInCategory, value, options);
+    }
+    return '[Function]';
+  }
+
+  // Rule priority:
+  // 1-3: Explicit custom sensitive keys, built-in sensitive keys, field-specific custom strategies
+  if (rules.customStrategy !== null) {
+    return executeCustomStrategy(
+      rules.customStrategy,
+      value,
+      options.strategies.generic.replacement,
+    );
+  }
+
+  if (rules.isCustomSensitiveKey) {
+    return maskGeneric(value, options.strategies.generic.replacement);
+  }
+
+  if (rules.builtInCategory !== null) {
+    return applyCategoryMask(rules.builtInCategory, value, options);
+  }
+
+  // Inherited container sensitivity
+  if (inherited.isCustomKey) {
+    return maskGeneric(value, options.strategies.generic.replacement);
+  }
+
+  if (
+    inherited.category !== null &&
+    (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint')
+  ) {
+    return applyCategoryMask(inherited.category, value, options);
+  }
+
+  // 5: Custom detection patterns and enabled built-in value detectors
+  if (typeof value === 'string') {
+    const afterCustomPatterns =
+      options.customPatterns.length > 0
+        ? applyCustomPatterns(value, options.customPatterns)
+        : value;
+
+    const detectedCategory = detectSensitiveValue(afterCustomPatterns, options.detectors);
+    if (detectedCategory !== null) {
+      return applyCategoryMask(detectedCategory, afterCustomPatterns, options);
+    }
+
+    return afterCustomPatterns;
+  }
+
+  // 6: Preserve unrelated non-string values
+  return value;
+}
+
+function maskDirectSpecialObject(
+  value: unknown,
+  rules: KeyRuleResolution,
+  inherited: InheritedContext,
+  options: ResolvedMaskoraOptions,
+): unknown {
+  if (rules.customStrategy !== null) {
+    return executeCustomStrategy(
+      rules.customStrategy,
+      value,
+      options.strategies.generic.replacement,
+    );
+  }
+
+  if (rules.isCustomSensitiveKey || inherited.isCustomKey) {
+    return maskGeneric(value, options.strategies.generic.replacement);
+  }
+
+  const category = rules.builtInCategory ?? inherited.category;
+  if (category !== null) {
+    return applyCategoryMask(category, value, options);
+  }
+
+  return undefined;
+}
+
 /**
  * Traverses an arbitrary JavaScript value iteratively and returns a deeply sanitized copy.
  * Never mutates the original input, never invokes getters, and guards against circular references.
  */
-export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): unknown {
+export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions): unknown {
   let rootResult: unknown;
   const activeAncestors = new WeakSet();
 
@@ -208,7 +307,7 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
       kind: 'process',
       value: input,
       key: undefined,
-      inheritedCategory: null,
+      inherited: NO_INHERITED,
       depth: 0,
       assign: (masked) => {
         rootResult = masked;
@@ -233,52 +332,54 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
         continue;
       }
 
-      const { value, key, inheritedCategory, depth, assign } = frame;
+      const { value, key, inherited, depth, assign } = frame;
+      const keyRules = resolveKeyRules(key, options);
 
       // Primitives, null, undefined, functions
       if (value === null || typeof value !== 'object') {
-        assign(maskPrimitiveOrOpaque(value, key, inheritedCategory, config.replacement));
+        assign(maskLeafValue(value, keyRules, inherited, options));
         continue;
       }
 
-      const keyOrInherited =
-        key !== undefined ? (matchSensitiveKey(key) ?? inheritedCategory) : inheritedCategory;
+      // Field-specific custom strategy overrides container traversal for that field
+      if (keyRules.customStrategy !== null) {
+        assign(
+          executeCustomStrategy(
+            keyRules.customStrategy,
+            value,
+            options.strategies.generic.replacement,
+          ),
+        );
+        continue;
+      }
 
       // Special built-in non-container objects
       if (Buffer.isBuffer(value)) {
-        if (keyOrInherited !== null) {
-          assign(applyCategoryMask(keyOrInherited, value, config.replacement));
-        } else {
-          assign(Buffer.from(value));
-        }
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        assign(masked !== undefined ? masked : Buffer.from(value));
         continue;
       }
 
       if (value instanceof Date) {
-        if (keyOrInherited !== null) {
-          assign(applyCategoryMask(keyOrInherited, value, config.replacement));
-        } else {
-          assign(new Date(value.getTime()));
-        }
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        assign(masked !== undefined ? masked : new Date(value.getTime()));
         continue;
       }
 
       if (value instanceof RegExp) {
-        if (keyOrInherited !== null) {
-          assign(applyCategoryMask(keyOrInherited, value, config.replacement));
-        } else {
-          assign(new RegExp(value.source, value.flags));
-        }
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        assign(masked !== undefined ? masked : new RegExp(value.source, value.flags));
         continue;
       }
 
       if (value instanceof URL) {
-        if (keyOrInherited !== null) {
-          assign(applyCategoryMask(keyOrInherited, value, config.replacement));
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        if (masked !== undefined) {
+          assign(masked);
         } else {
           const clonedUrl = new URL(value.href);
           if (clonedUrl.password.length > 0) {
-            clonedUrl.password = '********';
+            clonedUrl.password = options.strategies.password.replacement;
           }
           assign(clonedUrl);
         }
@@ -286,35 +387,32 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
       }
 
       if (value instanceof ArrayBuffer) {
-        assign(
-          keyOrInherited !== null
-            ? applyCategoryMask(keyOrInherited, value, config.replacement)
-            : value.slice(0),
-        );
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        assign(masked !== undefined ? masked : value.slice(0));
         continue;
       }
 
       if (ArrayBuffer.isView(value)) {
-        assign(
-          keyOrInherited !== null
-            ? applyCategoryMask(keyOrInherited, value, config.replacement)
-            : cloneTypedBuffer(value),
-        );
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        assign(masked !== undefined ? masked : cloneTypedBuffer(value));
         continue;
       }
 
       if (value instanceof WeakMap) {
-        assign('[WeakMap]');
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        assign(masked !== undefined ? masked : '[WeakMap]');
         continue;
       }
 
       if (value instanceof WeakSet) {
-        assign('[WeakSet]');
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        assign(masked !== undefined ? masked : '[WeakSet]');
         continue;
       }
 
       if (value instanceof Promise) {
-        assign('[Promise]');
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        assign(masked !== undefined ? masked : '[Promise]');
         continue;
       }
 
@@ -325,21 +423,22 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
       }
 
       // Guard against excessive nesting depth
-      if (depth >= config.maxDepth) {
-        assign(config.replacement);
+      if (depth >= options.maxDepth) {
+        assign(options.strategies.generic.replacement);
         continue;
       }
 
-      // Error instances -> sanitized plain object
+      // Error instances -> sanitized plain object (or redacted if under sensitive key)
       if (value instanceof Error) {
-        if (keyOrInherited !== null) {
-          assign(applyCategoryMask(keyOrInherited, value, config.replacement));
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        if (masked !== undefined) {
+          assign(masked);
           continue;
         }
 
         const sanitizedError: Record<string, unknown> = {
           name: readSafeErrorName(value),
-          message: sanitizeErrorMessage(readSafeErrorMessage(value)),
+          message: sanitizeErrorMessage(readSafeErrorMessage(value), options),
         };
         assign(sanitizedError);
 
@@ -360,10 +459,10 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
             kind: 'process',
             value: propValue,
             key: propKey,
-            inheritedCategory: null,
+            inherited: NO_INHERITED,
             depth: depth + 1,
-            assign: (masked) => {
-              defineSafeProperty(sanitizedError, propKey, masked);
+            assign: (maskedProp) => {
+              defineSafeProperty(sanitizedError, propKey, maskedProp);
             },
           });
         }
@@ -374,10 +473,10 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
             kind: 'process',
             value: causeDescriptor.value,
             key: 'cause',
-            inheritedCategory: null,
+            inherited: NO_INHERITED,
             depth: depth + 1,
-            assign: (masked) => {
-              defineSafeProperty(sanitizedError, 'cause', masked);
+            assign: (maskedCause) => {
+              defineSafeProperty(sanitizedError, 'cause', maskedCause);
             },
           });
         }
@@ -385,7 +484,10 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
         continue;
       }
 
-      const nextInherited = resolveEffectiveCategory(key, value, inheritedCategory);
+      const nextInherited: InheritedContext = {
+        isCustomKey: inherited.isCustomKey || keyRules.isCustomSensitiveKey,
+        category: keyRules.builtInCategory ?? inherited.category,
+      };
 
       // Arrays
       if (Array.isArray(value)) {
@@ -410,16 +512,16 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
             kind: 'process',
             value: propValue,
             key: isArrayIndex ? undefined : propKey,
-            inheritedCategory: nextInherited,
+            inherited: nextInherited,
             depth: depth + 1,
-            assign: (masked) => {
+            assign: (maskedItem) => {
               if (isArrayIndex) {
-                clonedArray[numericIndex] = masked;
+                clonedArray[numericIndex] = maskedItem;
               } else {
                 defineSafeProperty(
                   clonedArray as unknown as Record<string, unknown>,
                   propKey,
-                  masked,
+                  maskedItem,
                 );
               }
             },
@@ -458,7 +560,7 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
             kind: 'process',
             value: mapVal,
             key: keyHint,
-            inheritedCategory: nextInherited,
+            inherited: nextInherited,
             depth: depth + 1,
             assign: (maskedVal) => {
               slot.value = maskedVal;
@@ -468,7 +570,7 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
             kind: 'process',
             value: mapKey,
             key: undefined,
-            inheritedCategory: null,
+            inherited: NO_INHERITED,
             depth: depth + 1,
             assign: (maskedKey) => {
               slot.key = maskedKey;
@@ -487,14 +589,14 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
         activeAncestors.add(value);
         stack.push({ kind: 'exit', ref: value });
 
-        const items = Array.from(Set.prototype.values.call(value));
+        const items = Array.from(Set.prototype.values.call(value) as Iterable<unknown>);
         for (let i = items.length - 1; i >= 0; i -= 1) {
           const item: unknown = items[i];
           stack.push({
             kind: 'process',
             value: item,
             key: undefined,
-            inheritedCategory: nextInherited,
+            inherited: nextInherited,
             depth: depth + 1,
             assign: (maskedItem) => {
               clonedSet.add(maskedItem);
@@ -523,10 +625,10 @@ export function traverseAndMask(input: unknown, config: ResolvedMaskoraConfig): 
           kind: 'process',
           value: propValue,
           key: propKey,
-          inheritedCategory: nextInherited,
+          inherited: nextInherited,
           depth: depth + 1,
-          assign: (masked) => {
-            defineSafeProperty(clonedObject, propKey, masked);
+          assign: (maskedProp) => {
+            defineSafeProperty(clonedObject, propKey, maskedProp);
           },
         });
       }

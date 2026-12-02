@@ -4,14 +4,32 @@
 
 export {
   DEFAULT_CONFIG,
+  DEFAULT_DETECTOR_SETTINGS,
+  DEFAULT_MASKING_CHARACTER,
   DEFAULT_MAX_DEPTH,
   DEFAULT_REDACTION_TEXT,
   resolveConfig,
+  type CustomMaskingStrategy,
+  type CustomPattern,
+  type DetectorSettings,
+  type DigitVisibilityStrategyOptions,
+  type EmailStrategyOptions,
   type MaskoraConfig,
+  type MaskoraOptions,
+  type ReplacementStrategyOptions,
+  type ResolvedDetectorSettings,
   type ResolvedMaskoraConfig,
+  type StrategySettings,
 } from './core/config';
 export type { DetectionFinding, Detector } from './core/detector';
-export { createMaskContext, mask, type MaskContext, type MaskOptions } from './core/mask';
+export {
+  createMaskContext,
+  createMaskora,
+  mask,
+  type MaskContext,
+  type MaskOptions,
+  type MaskoraInstance,
+} from './core/mask';
 export type { MaskRule, RuleMatch, RuleTarget, SensitiveCategory } from './core/rules';
 export type { MaskedError } from './core/traversal';
 export type { MaskingStrategy, StrategyContext } from './strategies/index';
