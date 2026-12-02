@@ -2,8 +2,8 @@
 
 > **Protect Sensitive Data. Simplify Development.**
 
-> **Project Status: Early Development (Phase 6 — Node.js Framework Integrations)**
-> Maskora (`v0.1.0`) provides immutable object masking, `createMaskora()` configuration, best-effort advanced detection, logger adapters (`maskora/pino`, `maskora/winston`, `maskora/console`), and framework integrations (`maskora/express`, `maskora/fastify`, `maskora/nestjs`). It is not yet published to npm.
+> **Project Status: Early Development (Phase 7 — Advanced Security & Hardening)**
+> Maskora (`v0.1.0`) provides immutable object masking, `createMaskora()` configuration, best-effort advanced detection, logger adapters (`maskora/pino`, `maskora/winston`, `maskora/console`), framework integrations (`maskora/express`, `maskora/fastify`, `maskora/nestjs`), and Phase 7 security hardening. It is not yet published to npm.
 
 ## What is Maskora?
 
@@ -358,6 +358,18 @@ export class UserController {
 - Pass any `createMaskora({ sensitiveKeys, strategies, customPatterns, ... })` instance to `maskoraExpress({ maskora })`, `app.register(maskoraFastify, { maskora })`, or `MaskoraModule.forRoot({ maskora })`.
 - Request parts are masked once per request without re-reading streams, without JSON-stringifying objects, and without retaining request references after the request ends.
 - Invalid configuration options throw `MaskoraError` at setup time; runtime masking failures propagate a sanitized `MaskoraError` without leaking raw request secrets.
+
+# Security
+
+Maskora is built as a defensive masking layer with strict fail-closed and safe-traversal guarantees, while remaining transparent about what it does and does not protect.
+
+- **What Maskora protects:** Built-in and custom `sensitiveKeys`, structural secrets (emails, contextual phones, 3-part JWT-like tokens, Luhn credit cards, recognizable API keys/PEM private keys, DB connection strings, HTTP headers, URLs, serialized JSON), and runtime safety against getter execution, prototype pollution, circular references, and bounded resource exhaustion.
+- **What Maskora does not protect:** Calls bypassing Maskora APIs (unwrapped loggers, direct `console.log`, logging `req.body` instead of `req.maskora`), secrets already exposed prior to masking, unrecognized domain-specific secret formats without explicit rules, or arbitrary `Proxy` traps executing side effects on inspection.
+- **Fail-closed behavior:** Built-in strategy failures fall back to `'[REDACTED]'`. Custom strategy or hostile object inspection failures default to `failureMode: 'throw'` (throwing a sanitized `MaskoraError` with zero raw secrets) or can be configured with `failureMode: 'redact'` (replacing failing fields with `'[REDACTED]'`), optionally reporting sanitized `MaskoraError` instances to `onError`.
+- **Resource limits (`limits`):** Configurable `maxDepth` (`64`), `maxNodes` (`10_000`), `maxStringLength` (`100_000`), and `maxArrayLength` (`5_000`) guard against deep nesting, node-graph bombs, oversized strings, and giant sparse arrays (`arr[1e8]`), capping excess data to `'[REDACTED]'`.
+- **Custom regex & custom strategy trust:** `customStrategies` receive a shallow frozen snapshot of object inputs so accidental mutations cannot affect caller data, and `customPatterns` run with isolated `RegExp` clones and `maxStringLength` bounds (and can be disabled via `detectors: { customPatterns: false }`). JavaScript's `RegExp` engine has no reliable per-match timeout—avoid pathological custom patterns and never accept patterns from untrusted input.
+- **Safe logging & framework usage:** Always log through wrapped loggers (`maskora/pino`, `maskora/winston`, `maskora/console`) and read `req.maskora` instead of `req.body` / `req.headers`.
+- **Security documentation & reporting:** See [SECURITY.md](./SECURITY.md), [docs/security/threat-model.md](./docs/security/threat-model.md), [docs/security/security-guidelines.md](./docs/security/security-guidelines.md), and [docs/security/vulnerability-reporting.md](./docs/security/vulnerability-reporting.md).
 
 ## Performance & Security Limitations
 
