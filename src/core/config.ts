@@ -7,7 +7,31 @@ import { MaskoraError } from '../utils/safe-object';
 export const DEFAULT_REDACTION_TEXT = '[REDACTED]';
 export const DEFAULT_MASKING_CHARACTER = '*';
 export const DEFAULT_MAX_DEPTH = 64;
-export const DEFAULT_MAX_INPUT_LENGTH = 1_000_000;
+export const DEFAULT_MAX_NODES = 10_000;
+export const DEFAULT_MAX_STRING_LENGTH = 100_000;
+export const DEFAULT_MAX_ARRAY_LENGTH = 5_000;
+export const DEFAULT_MAX_INPUT_LENGTH = DEFAULT_MAX_STRING_LENGTH;
+
+export type FailureMode = 'throw' | 'redact';
+export type MaskoraErrorHandler = (error: MaskoraError) => void;
+
+export interface ResourceLimits {
+  /** Maximum object/array nesting depth (default: 64). */
+  readonly maxDepth?: number;
+  /** Maximum total object/array/Map/Set/Error nodes visited per call (default: 10,000). */
+  readonly maxNodes?: number;
+  /** Maximum string length processed before capping to generic replacement (default: 100,000). */
+  readonly maxStringLength?: number;
+  /** Maximum array length inspected before truncating excess elements safely (default: 5,000). */
+  readonly maxArrayLength?: number;
+}
+
+export interface ResolvedResourceLimits {
+  readonly maxDepth: number;
+  readonly maxNodes: number;
+  readonly maxStringLength: number;
+  readonly maxArrayLength: number;
+}
 
 export interface MaskoraConfig {
   /** Replacement string used by generic and token redaction strategies. */
@@ -31,6 +55,7 @@ export interface DetectorSettings {
   readonly apiKey?: boolean;
   readonly connectionString?: boolean;
   readonly jsonString?: boolean;
+  readonly customPatterns?: boolean;
 }
 
 export interface ResolvedDetectorSettings {
@@ -43,6 +68,7 @@ export interface ResolvedDetectorSettings {
   readonly apiKey: boolean;
   readonly connectionString: boolean;
   readonly jsonString: boolean;
+  readonly customPatterns: boolean;
 }
 
 export interface ReplacementStrategyOptions {
@@ -108,6 +134,9 @@ export interface MaskoraOptions {
   readonly replacement?: string;
   readonly maxDepth?: number;
   readonly maxInputLength?: number;
+  readonly limits?: ResourceLimits;
+  readonly failureMode?: FailureMode;
+  readonly onError?: MaskoraErrorHandler;
   readonly detectors?: DetectorSettings;
   readonly strategies?: StrategySettings;
   readonly customPatterns?: readonly CustomPattern[];
@@ -119,6 +148,9 @@ export interface ResolvedMaskoraOptions {
   readonly maskingCharacter: string;
   readonly maxDepth: number;
   readonly maxInputLength: number;
+  readonly limits: ResolvedResourceLimits;
+  readonly failureMode: FailureMode;
+  readonly onError: MaskoraErrorHandler | undefined;
   readonly sensitiveKeys: ReadonlySet<string>;
   readonly detectors: ResolvedDetectorSettings;
   readonly strategies: ResolvedStrategySettings;
@@ -131,6 +163,13 @@ export const DEFAULT_CONFIG: ResolvedMaskoraConfig = Object.freeze({
   maxDepth: DEFAULT_MAX_DEPTH,
 });
 
+export const DEFAULT_LIMITS: ResolvedResourceLimits = Object.freeze({
+  maxDepth: DEFAULT_MAX_DEPTH,
+  maxNodes: DEFAULT_MAX_NODES,
+  maxStringLength: DEFAULT_MAX_STRING_LENGTH,
+  maxArrayLength: DEFAULT_MAX_ARRAY_LENGTH,
+});
+
 export const DEFAULT_DETECTOR_SETTINGS: ResolvedDetectorSettings = Object.freeze({
   email: true,
   phone: true,
@@ -141,6 +180,7 @@ export const DEFAULT_DETECTOR_SETTINGS: ResolvedDetectorSettings = Object.freeze
   apiKey: true,
   connectionString: true,
   jsonString: true,
+  customPatterns: true,
 });
 
 /**

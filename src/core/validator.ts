@@ -1,6 +1,7 @@
 /**
  * Dedicated configuration validation and normalization module for Maskora.
- * Policy: unknown configuration properties are strictly rejected with a `MaskoraError`
+ * Policy: unknown configuration properties and dangerous prototype-related keys
+ * (`__proto__`, `constructor`, `prototype`) are strictly rejected with a `MaskoraError`
  * whose message never exposes sensitive data or user-supplied secret values.
  */
 
@@ -8,15 +9,17 @@ import { normalizeKey, tokenizeKey } from '../utils/normalize-key';
 import { MaskoraError } from '../utils/safe-object';
 import {
   DEFAULT_DETECTOR_SETTINGS,
+  DEFAULT_LIMITS,
   DEFAULT_MASKING_CHARACTER,
-  DEFAULT_MAX_DEPTH,
-  DEFAULT_MAX_INPUT_LENGTH,
   DEFAULT_REDACTION_TEXT,
   type CompiledCustomPattern,
   type CustomMaskingStrategy,
+  type FailureMode,
+  type MaskoraErrorHandler,
   type MaskoraOptions,
   type ResolvedDetectorSettings,
   type ResolvedMaskoraOptions,
+  type ResolvedResourceLimits,
   type ResolvedStrategySettings,
 } from './config';
 
@@ -26,11 +29,16 @@ const TOP_LEVEL_KEYS = new Set([
   'replacement',
   'maxDepth',
   'maxInputLength',
+  'limits',
+  'failureMode',
+  'onError',
   'detectors',
   'strategies',
   'customPatterns',
   'customStrategies',
 ]);
+
+const LIMIT_KEYS = new Set(['maxDepth', 'maxNodes', 'maxStringLength', 'maxArrayLength']);
 
 const DETECTOR_KEYS = new Set([
   'email',
@@ -42,6 +50,7 @@ const DETECTOR_KEYS = new Set([
   'apiKey',
   'connectionString',
   'jsonString',
+  'customPatterns',
 ]);
 
 const STRATEGY_CATEGORY_KEYS = new Set([
@@ -56,6 +65,17 @@ const REPLACEMENT_ONLY_KEYS = new Set(['replacement']);
 const EMAIL_STRATEGY_KEYS = new Set(['visibleLocalCharacters']);
 const DIGIT_STRATEGY_KEYS = new Set(['visibleLastDigits']);
 const CUSTOM_PATTERN_KEYS = new Set(['name', 'pattern', 'replacement']);
+
+const DANGEROUS_CONFIG_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function assertSafeConfigKeyName(key: string, sectionName: string): void {
+  const trimmed = key.trim();
+  if (DANGEROUS_CONFIG_KEYS.has(trimmed) || DANGEROUS_CONFIG_KEYS.has(normalizeKey(trimmed))) {
+    throw new MaskoraError(
+      `Invalid configuration: reserved prototype key is not permitted in ${sectionName}.`,
+    );
+  }
+}
 
 function isPlainConfigObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -154,10 +174,96 @@ function validateSensitiveKeys(value: unknown): ReadonlySet<string> {
         `Invalid configuration: sensitiveKeys[${String(i)}] must be a valid non-empty field name.`,
       );
     }
+    assertSafeConfigKeyName(item, 'sensitiveKeys');
     normalizedSet.add(normalizeKey(item));
   }
 
   return normalizedSet;
+}
+
+function validateLimits(
+  limitsValue: unknown,
+  legacyMaxDepth: unknown,
+  legacyMaxInputLength: unknown,
+): ResolvedResourceLimits {
+  const resolved = {
+    maxDepth: DEFAULT_LIMITS.maxDepth,
+    maxNodes: DEFAULT_LIMITS.maxNodes,
+    maxStringLength: DEFAULT_LIMITS.maxStringLength,
+    maxArrayLength: DEFAULT_LIMITS.maxArrayLength,
+  };
+
+  if (legacyMaxDepth !== undefined) {
+    resolved.maxDepth = validatePositiveInteger(legacyMaxDepth, 'maxDepth');
+  }
+
+  if (legacyMaxInputLength !== undefined) {
+    resolved.maxStringLength = validatePositiveInteger(legacyMaxInputLength, 'maxInputLength');
+  }
+
+  if (limitsValue === undefined) {
+    return Object.freeze(resolved);
+  }
+
+  const entries = readConfigEntries(limitsValue, 'limits', LIMIT_KEYS);
+
+  const limitsMaxDepth = entries.get('maxDepth');
+  if (limitsMaxDepth !== undefined) {
+    if (legacyMaxDepth !== undefined) {
+      throw new MaskoraError(
+        'Invalid configuration: specify either "maxDepth" or "limits.maxDepth", not both.',
+      );
+    }
+    resolved.maxDepth = validatePositiveInteger(limitsMaxDepth, 'limits.maxDepth');
+  }
+
+  const limitsMaxNodes = entries.get('maxNodes');
+  if (limitsMaxNodes !== undefined) {
+    resolved.maxNodes = validatePositiveInteger(limitsMaxNodes, 'limits.maxNodes');
+  }
+
+  const limitsMaxStringLength = entries.get('maxStringLength');
+  if (limitsMaxStringLength !== undefined) {
+    if (legacyMaxInputLength !== undefined) {
+      throw new MaskoraError(
+        'Invalid configuration: specify either "maxInputLength" or "limits.maxStringLength", not both.',
+      );
+    }
+    resolved.maxStringLength = validatePositiveInteger(
+      limitsMaxStringLength,
+      'limits.maxStringLength',
+    );
+  }
+
+  const limitsMaxArrayLength = entries.get('maxArrayLength');
+  if (limitsMaxArrayLength !== undefined) {
+    resolved.maxArrayLength = validatePositiveInteger(
+      limitsMaxArrayLength,
+      'limits.maxArrayLength',
+    );
+  }
+
+  return Object.freeze(resolved);
+}
+
+function validateFailureMode(value: unknown): FailureMode {
+  if (value === undefined) {
+    return 'throw';
+  }
+  if (value !== 'throw' && value !== 'redact') {
+    throw new MaskoraError('Invalid configuration: failureMode must be "throw" or "redact".');
+  }
+  return value;
+}
+
+function validateErrorHandler(value: unknown): MaskoraErrorHandler | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== 'function') {
+    throw new MaskoraError('Invalid configuration: onError must be a function.');
+  }
+  return value as MaskoraErrorHandler;
 }
 
 function validateDetectors(value: unknown): ResolvedDetectorSettings {
@@ -176,6 +282,7 @@ function validateDetectors(value: unknown): ResolvedDetectorSettings {
     apiKey: DEFAULT_DETECTOR_SETTINGS.apiKey,
     connectionString: DEFAULT_DETECTOR_SETTINGS.connectionString,
     jsonString: DEFAULT_DETECTOR_SETTINGS.jsonString,
+    customPatterns: DEFAULT_DETECTOR_SETTINGS.customPatterns,
   };
 
   for (const [key, entryValue] of entries) {
@@ -298,6 +405,7 @@ function validateCustomPatterns(
     const entries = readConfigEntries(item, sectionName, CUSTOM_PATTERN_KEYS);
 
     const name = validateNonEmptyString(entries.get('name'), `${sectionName}.name`);
+    assertSafeConfigKeyName(name, `${sectionName}.name`);
     const pattern = entries.get('pattern');
 
     if (!(pattern instanceof RegExp)) {
@@ -338,6 +446,8 @@ function validateCustomStrategies(value: unknown): ReadonlyMap<string, CustomMas
       );
     }
 
+    assertSafeConfigKeyName(key, 'customStrategies');
+
     if (typeof strategyFn !== 'function') {
       throw new MaskoraError(
         `Invalid configuration: customStrategies["${key}"] must be a function.`,
@@ -359,7 +469,7 @@ function validateCustomStrategies(value: unknown): ReadonlyMap<string, CustomMas
 
 /**
  * Validates and resolves user-supplied `MaskoraOptions` into an immutable configuration object.
- * Never mutates the original caller configuration.
+ * Never mutates or freezes the original caller configuration.
  */
 export function validateAndResolveOptions(options: MaskoraOptions = {}): ResolvedMaskoraOptions {
   const topEntries = readConfigEntries(options, 'options', TOP_LEVEL_KEYS);
@@ -376,17 +486,13 @@ export function validateAndResolveOptions(options: MaskoraOptions = {}): Resolve
     ? validateNonEmptyString(rawReplacement, 'replacement')
     : DEFAULT_REDACTION_TEXT;
 
-  const rawMaxDepth = topEntries.get('maxDepth');
-  const maxDepth =
-    rawMaxDepth === undefined
-      ? DEFAULT_MAX_DEPTH
-      : validatePositiveInteger(rawMaxDepth, 'maxDepth');
-
-  const rawMaxInputLength = topEntries.get('maxInputLength');
-  const maxInputLength =
-    rawMaxInputLength === undefined
-      ? DEFAULT_MAX_INPUT_LENGTH
-      : validatePositiveInteger(rawMaxInputLength, 'maxInputLength');
+  const limits = validateLimits(
+    topEntries.get('limits'),
+    topEntries.get('maxDepth'),
+    topEntries.get('maxInputLength'),
+  );
+  const failureMode = validateFailureMode(topEntries.get('failureMode'));
+  const onError = validateErrorHandler(topEntries.get('onError'));
 
   const rawSensitiveKeys = topEntries.get('sensitiveKeys');
   const sensitiveKeys =
@@ -420,8 +526,11 @@ export function validateAndResolveOptions(options: MaskoraOptions = {}): Resolve
   return Object.freeze({
     replacement: strategies.generic.replacement,
     maskingCharacter,
-    maxDepth,
-    maxInputLength,
+    maxDepth: limits.maxDepth,
+    maxInputLength: limits.maxStringLength,
+    limits,
+    failureMode,
+    onError,
     sensitiveKeys,
     detectors,
     strategies,
