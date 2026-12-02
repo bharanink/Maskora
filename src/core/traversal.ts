@@ -2,7 +2,7 @@
  * Iterative, immutable, getter-safe, fail-closed traversal engine for Maskora.
  * Enforces resource limits (`maxDepth`, `maxNodes`, `maxStringLength`, `maxArrayLength`),
  * protects against prototype pollution (`__proto__`, `constructor`, `prototype`),
- * and reports errors safely via `MaskoraError` / `onError` without leaking raw secrets.
+ * avoids closure/tuple allocations on hot paths, and reports errors safely without leaking raw secrets.
  */
 
 import { isApiKeyValue, maskPrivateKeyBlocks } from '../detectors/api-key-detector';
@@ -21,18 +21,19 @@ import { isUrlCandidate, maskUrlString } from '../detectors/url-detector';
 import { maskGeneric } from '../strategies/index';
 import {
   MaskoraError,
-  defineSafeProperty,
   getOwnEnumerableDataEntries,
+  setSafePlainProperty,
 } from '../utils/safe-object';
 import { type ResolvedMaskoraOptions } from './config';
 import { applyCustomPatterns, detectSensitiveValue } from './detector';
 import {
+  EMPTY_KEY_RULES,
   applyCategoryMask,
   executeCustomStrategy,
-  matchCustomSensitiveKey,
   matchCustomStrategy,
-  matchSensitiveKey,
   reportMaskoraFailure,
+  resolveKeyRules,
+  type KeyRuleResolution,
   type SensitiveCategory,
 } from './rules';
 
@@ -49,13 +50,26 @@ interface InheritedContext {
   readonly category: SensitiveCategory | null;
 }
 
+type AssignTarget =
+  | { readonly kind: 'root' }
+  | { readonly kind: 'object'; readonly target: Record<string, unknown>; readonly key: string }
+  | { readonly kind: 'array'; readonly target: unknown[]; readonly index: number }
+  | { readonly kind: 'set'; readonly target: Set<unknown> }
+  | { readonly kind: 'map-key'; readonly slot: MapEntrySlot }
+  | { readonly kind: 'map-value'; readonly slot: MapEntrySlot };
+
+interface MapEntrySlot {
+  key: unknown;
+  value: unknown;
+}
+
 interface ProcessFrame {
   readonly kind: 'process';
   readonly value: unknown;
   readonly key: string | undefined;
   readonly inherited: InheritedContext;
   readonly depth: number;
-  readonly assign: (maskedValue: unknown) => void;
+  readonly target: AssignTarget;
 }
 
 interface ExitFrame {
@@ -66,7 +80,7 @@ interface ExitFrame {
 interface FinalizeMapEntryFrame {
   readonly kind: 'finalize-map-entry';
   readonly targetMap: Map<unknown, unknown>;
-  readonly slot: { key: unknown; value: unknown };
+  readonly slot: MapEntrySlot;
 }
 
 type StackFrame = ProcessFrame | ExitFrame | FinalizeMapEntryFrame;
@@ -75,6 +89,8 @@ const NO_INHERITED: InheritedContext = Object.freeze({
   isCustomKey: false,
   category: null,
 });
+
+const ROOT_TARGET: AssignTarget = Object.freeze({ kind: 'root' });
 
 function cloneTypedBuffer(view: ArrayBufferView): Uint8Array | DataView {
   const copy = new Uint8Array(view.byteLength);
@@ -85,29 +101,29 @@ function cloneTypedBuffer(view: ArrayBufferView): Uint8Array | DataView {
   return copy;
 }
 
-interface KeyRuleResolution {
-  readonly customStrategy: ((value: unknown) => string) | null;
-  readonly isCustomSensitiveKey: boolean;
-  readonly builtInCategory: SensitiveCategory | null;
-}
-
-function resolveKeyRules(
-  key: string | undefined,
-  options: ResolvedMaskoraOptions,
-): KeyRuleResolution {
-  if (key === undefined) {
-    return {
-      customStrategy: null,
-      isCustomSensitiveKey: false,
-      builtInCategory: null,
-    };
+function parseNonNegativeArrayIndex(key: string): number {
+  const len = key.length;
+  if (len === 0) {
+    return -1;
   }
-
-  return {
-    customStrategy: matchCustomStrategy(key, options.customStrategies),
-    isCustomSensitiveKey: matchCustomSensitiveKey(key, options.sensitiveKeys),
-    builtInCategory: matchSensitiveKey(key),
-  };
+  if (len === 1) {
+    const code = key.charCodeAt(0);
+    return code >= 48 && code <= 57 ? code - 48 : -1;
+  }
+  // Leading zero cannot be a canonical array index (e.g. "01")
+  const first = key.charCodeAt(0);
+  if (first < 49 || first > 57) {
+    return -1;
+  }
+  let acc = first - 48;
+  for (let i = 1; i < len; i += 1) {
+    const code = key.charCodeAt(i);
+    if (code < 48 || code > 57) {
+      return -1;
+    }
+    acc = acc * 10 + (code - 48);
+  }
+  return acc <= 4_294_967_294 ? acc : -1;
 }
 
 function maskUnmatchedString(value: string, options: ResolvedMaskoraOptions): string {
@@ -154,7 +170,7 @@ function maskUnmatchedString(value: string, options: ResolvedMaskoraOptions): st
   }
 
   if (options.detectors.text) {
-    return maskTextWithOptions(afterCustomPatterns, { ...options, customPatterns: [] });
+    return maskTextWithOptions(afterCustomPatterns, options, undefined, true);
   }
 
   if (options.detectors.apiKey) {
@@ -187,8 +203,7 @@ function maskLeafValue(
     return '[Function]';
   }
 
-  // Rule priority:
-  // 1-3: Explicit custom sensitive keys, built-in sensitive keys, field-specific custom strategies
+  // Rule priority: custom strategy -> custom sensitive key -> built-in category
   if (rules.customStrategy !== null) {
     return executeCustomStrategy(rules.customStrategy, value, options);
   }
@@ -213,12 +228,12 @@ function maskLeafValue(
     return applyCategoryMask(inherited.category, value, options);
   }
 
-  // 4-5: Built-in value detectors and advanced text/format detectors
+  // Value & format detectors
   if (typeof value === 'string') {
     return maskUnmatchedString(value, options);
   }
 
-  // 6: Preserve unrelated non-string values
+  // Preserve unrelated non-string primitives (number, boolean, symbol, bigint)
   return value;
 }
 
@@ -244,21 +259,64 @@ function maskDirectSpecialObject(
   return undefined;
 }
 
+function nextInheritedContext(inherited: InheritedContext, rules: KeyRuleResolution): InheritedContext {
+  const isCustomKey = inherited.isCustomKey || rules.isCustomSensitiveKey;
+  const category = rules.builtInCategory ?? inherited.category;
+  if (!isCustomKey && category === null) {
+    return NO_INHERITED;
+  }
+  if (isCustomKey === inherited.isCustomKey && category === inherited.category) {
+    return inherited;
+  }
+  return { isCustomKey, category };
+}
+
+function assignToTarget(target: AssignTarget, value: unknown, rootSetter: (val: unknown) => void): void {
+  switch (target.kind) {
+    case 'root':
+      rootSetter(value);
+      return;
+    case 'object':
+      setSafePlainProperty(target.target, target.key, value);
+      return;
+    case 'array':
+      target.target[target.index] = value;
+      return;
+    case 'set':
+      target.target.add(value);
+      return;
+    case 'map-key':
+      target.slot.key = value;
+      return;
+    case 'map-value':
+      target.slot.value = value;
+  }
+}
+
 function handleNodeInspectionError(
-  error: unknown,
-  assign: (maskedValue: unknown) => void,
+  _error: unknown,
+  target: AssignTarget,
+  rootSetter: (val: unknown) => void,
   options: ResolvedMaskoraOptions,
 ): void {
-  const sanitizedError =
-    error instanceof MaskoraError
-      ? error
-      : new MaskoraError('Unable to safely inspect object properties.');
+  const sanitizedError = new MaskoraError('Unable to safely inspect object properties.');
   reportMaskoraFailure(options, sanitizedError);
   if (options.failureMode === 'redact') {
-    assign(options.strategies.generic.replacement);
+    assignToTarget(target, options.strategies.generic.replacement, rootSetter);
     return;
   }
   throw sanitizedError;
+}
+
+function countEnumerableDataKeys(obj: object, keys: readonly string[]): number {
+  let count = 0;
+  for (const key of keys) {
+    const desc = Object.getOwnPropertyDescriptor(obj, key);
+    if (desc && 'value' in desc && desc.enumerable) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 /**
@@ -267,10 +325,18 @@ function handleNodeInspectionError(
  * and fails closed on errors without exposing raw sensitive values.
  */
 export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions): unknown {
-  let rootResult: unknown;
-  let visitedNodes = 0;
-  const activeAncestors = new WeakSet();
+  // Fast path for root primitives, null, undefined, and functions without allocating stack or WeakSet
+  if (input === null || typeof input !== 'object') {
+    return maskLeafValue(input, EMPTY_KEY_RULES, NO_INHERITED, options);
+  }
 
+  let rootResult: unknown;
+  const setRootResult = (val: unknown): void => {
+    rootResult = val;
+  };
+
+  let visitedNodes = 0;
+  let activeAncestors: WeakSet<object> | null = null;
   const stack: StackFrame[] = [
     {
       kind: 'process',
@@ -278,11 +344,13 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
       key: undefined,
       inherited: NO_INHERITED,
       depth: 0,
-      assign: (masked) => {
-        rootResult = masked;
-      },
+      target: ROOT_TARGET,
     },
   ];
+
+  const maxNodes = options.limits.maxNodes;
+  const maxDepth = options.limits.maxDepth;
+  const genericReplacement = options.strategies.generic.replacement;
 
   try {
     while (stack.length > 0) {
@@ -292,7 +360,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
       }
 
       if (frame.kind === 'exit') {
-        activeAncestors.delete(frame.ref);
+        activeAncestors?.delete(frame.ref);
         continue;
       }
 
@@ -301,142 +369,160 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
         continue;
       }
 
-      const { value, key, inherited, depth, assign } = frame;
+      const { value, key, inherited, depth, target } = frame;
 
-      // Enforce global node budget across traversal to prevent CPU/memory exhaustion
       visitedNodes += 1;
-      if (visitedNodes > options.limits.maxNodes) {
-        assign(options.strategies.generic.replacement);
+      if (visitedNodes > maxNodes) {
+        assignToTarget(target, genericReplacement, setRootResult);
         continue;
       }
 
       const keyRules = resolveKeyRules(key, options);
 
-      // Primitives, null, undefined, functions
       if (value === null || typeof value !== 'object') {
-        assign(maskLeafValue(value, keyRules, inherited, options));
+        assignToTarget(target, maskLeafValue(value, keyRules, inherited, options), setRootResult);
         continue;
       }
 
-      // Field-specific custom strategy overrides container traversal for that field
       if (keyRules.customStrategy !== null) {
-        assign(executeCustomStrategy(keyRules.customStrategy, value, options));
+        assignToTarget(target, executeCustomStrategy(keyRules.customStrategy, value, options), setRootResult);
         continue;
       }
 
-      // Special built-in non-container objects
-      if (Buffer.isBuffer(value)) {
-        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-        assign(masked !== undefined ? masked : Buffer.from(value));
-        continue;
-      }
-
-      if (value instanceof Date) {
-        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-        assign(masked !== undefined ? masked : new Date(value.getTime()));
-        continue;
-      }
-
-      if (value instanceof RegExp) {
-        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-        assign(masked !== undefined ? masked : new RegExp(value.source, value.flags));
-        continue;
-      }
-
-      if (value instanceof URL) {
-        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-        if (masked !== undefined) {
-          assign(masked);
-        } else {
-          const maskedUrl = maskUrlString(value.href, options);
-          const clonedUrl = new URL(maskedUrl);
-          if (value.password.length > 0) {
-            clonedUrl.password = options.strategies.password.replacement;
-          }
-          assign(clonedUrl);
+      const isArr = Array.isArray(value);
+      let isPlainProto = false;
+      if (!isArr) {
+        let proto: unknown;
+        try {
+          proto = Object.getPrototypeOf(value);
+        } catch (err) {
+          handleNodeInspectionError(err, target, setRootResult, options);
+          continue;
         }
-        continue;
+        isPlainProto = proto === Object.prototype || proto === null;
       }
 
-      if (isHeadersInstance(value)) {
-        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-        if (masked !== undefined) {
-          assign(masked);
-        } else {
-          const clonedHeaders = new Headers();
-          for (const [headerName, headerValue] of Headers.prototype.entries.call(value)) {
-            const customStrategy = matchCustomStrategy(headerName, options.customStrategies);
-            if (customStrategy !== null) {
-              clonedHeaders.append(
-                headerName,
-                executeCustomStrategy(customStrategy, headerValue, options),
-              );
-              continue;
-            }
-            const headerCategory = detectHeaderCategory(headerName, options.sensitiveKeys);
-            if (headerCategory === 'custom') {
-              clonedHeaders.append(headerName, options.strategies.generic.replacement);
-            } else if (headerCategory !== null) {
-              clonedHeaders.append(
-                headerName,
-                String(applyCategoryMask(headerCategory, headerValue, options)),
-              );
-            } else {
-              clonedHeaders.append(headerName, maskUnmatchedString(headerValue, options));
-            }
-          }
-          assign(clonedHeaders);
+      if (!isArr && !isPlainProto) {
+        // Special non-plain objects checked only when prototype is not plain Object.prototype/null
+        if (Buffer.isBuffer(value)) {
+          const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+          assignToTarget(target, masked !== undefined ? masked : Buffer.from(value), setRootResult);
+          continue;
         }
+
+        if (value instanceof Date) {
+          const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+          assignToTarget(
+            target,
+            masked !== undefined ? masked : new Date(value.getTime()),
+            setRootResult,
+          );
+          continue;
+        }
+
+        if (value instanceof RegExp) {
+          const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+          assignToTarget(
+            target,
+            masked !== undefined ? masked : new RegExp(value.source, value.flags),
+            setRootResult,
+          );
+          continue;
+        }
+
+        if (value instanceof URL) {
+          const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+          if (masked !== undefined) {
+            assignToTarget(target, masked, setRootResult);
+          } else {
+            const maskedUrl = maskUrlString(value.href, options);
+            const clonedUrl = new URL(maskedUrl);
+            if (value.password.length > 0) {
+              clonedUrl.password = options.strategies.password.replacement;
+            }
+            assignToTarget(target, clonedUrl, setRootResult);
+          }
+          continue;
+        }
+
+        if (isHeadersInstance(value)) {
+          const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+          if (masked !== undefined) {
+            assignToTarget(target, masked, setRootResult);
+          } else {
+            const clonedHeaders = new Headers();
+            for (const [headerName, headerValue] of Headers.prototype.entries.call(value)) {
+              const customStrategy = matchCustomStrategy(headerName, options.customStrategies);
+              if (customStrategy !== null) {
+                clonedHeaders.append(
+                  headerName,
+                  executeCustomStrategy(customStrategy, headerValue, options),
+                );
+                continue;
+              }
+              const headerCategory = detectHeaderCategory(headerName, options.sensitiveKeys);
+              if (headerCategory === 'custom') {
+                clonedHeaders.append(headerName, genericReplacement);
+              } else if (headerCategory !== null) {
+                clonedHeaders.append(
+                  headerName,
+                  String(applyCategoryMask(headerCategory, headerValue, options)),
+                );
+              } else {
+                clonedHeaders.append(headerName, maskUnmatchedString(headerValue, options));
+              }
+            }
+            assignToTarget(target, clonedHeaders, setRootResult);
+          }
+          continue;
+        }
+
+        if (value instanceof ArrayBuffer) {
+          const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+          assignToTarget(target, masked !== undefined ? masked : value.slice(0), setRootResult);
+          continue;
+        }
+
+        if (ArrayBuffer.isView(value)) {
+          const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+          assignToTarget(target, masked !== undefined ? masked : cloneTypedBuffer(value), setRootResult);
+          continue;
+        }
+
+        if (value instanceof WeakMap) {
+          const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+          assignToTarget(target, masked !== undefined ? masked : '[WeakMap]', setRootResult);
+          continue;
+        }
+
+        if (value instanceof WeakSet) {
+          const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+          assignToTarget(target, masked !== undefined ? masked : '[WeakSet]', setRootResult);
+          continue;
+        }
+
+        if (value instanceof Promise) {
+          const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+          assignToTarget(target, masked !== undefined ? masked : '[Promise]', setRootResult);
+          continue;
+        }
+      }
+
+      if (activeAncestors !== null && activeAncestors.has(value)) {
+        assignToTarget(target, '[Circular]', setRootResult);
         continue;
       }
 
-      if (value instanceof ArrayBuffer) {
-        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-        assign(masked !== undefined ? masked : value.slice(0));
-        continue;
-      }
-
-      if (ArrayBuffer.isView(value)) {
-        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-        assign(masked !== undefined ? masked : cloneTypedBuffer(value));
-        continue;
-      }
-
-      if (value instanceof WeakMap) {
-        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-        assign(masked !== undefined ? masked : '[WeakMap]');
-        continue;
-      }
-
-      if (value instanceof WeakSet) {
-        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-        assign(masked !== undefined ? masked : '[WeakSet]');
-        continue;
-      }
-
-      if (value instanceof Promise) {
-        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-        assign(masked !== undefined ? masked : '[Promise]');
-        continue;
-      }
-
-      // Circular reference detection for traversable objects
-      if (activeAncestors.has(value)) {
-        assign('[Circular]');
-        continue;
-      }
-
-      // Guard against excessive nesting depth
-      if (depth >= options.limits.maxDepth) {
-        assign(options.strategies.generic.replacement);
+      if (depth >= maxDepth) {
+        assignToTarget(target, genericReplacement, setRootResult);
         continue;
       }
 
       // Error instances (including AggregateError) -> sanitized plain object
-      if (value instanceof Error) {
+      if (!isArr && !isPlainProto && value instanceof Error) {
         const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
         if (masked !== undefined) {
-          assign(masked);
+          assignToTarget(target, masked, setRootResult);
           continue;
         }
 
@@ -444,7 +530,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
         try {
           ownEntries = getOwnEnumerableDataEntries(value);
         } catch (err) {
-          handleNodeInspectionError(err, assign, options);
+          handleNodeInspectionError(err, target, setRootResult, options);
           continue;
         }
 
@@ -463,8 +549,9 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
           });
         }
 
-        assign(sanitizedError);
+        assignToTarget(target, sanitizedError, setRootResult);
 
+        activeAncestors ??= new WeakSet();
         activeAncestors.add(value);
         stack.push({ kind: 'exit', ref: value });
 
@@ -487,9 +574,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
             key: propKey,
             inherited: NO_INHERITED,
             depth: depth + 1,
-            assign: (maskedProp) => {
-              defineSafeProperty(sanitizedError, propKey, maskedProp);
-            },
+            target: { kind: 'object', target: sanitizedError, key: propKey },
           });
         }
 
@@ -502,9 +587,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
               key: 'errors',
               inherited: NO_INHERITED,
               depth: depth + 1,
-              assign: (maskedErrors) => {
-                defineSafeProperty(sanitizedError, 'errors', maskedErrors);
-              },
+              target: { kind: 'object', target: sanitizedError, key: 'errors' },
             });
           }
         }
@@ -517,27 +600,22 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
             key: 'cause',
             inherited: NO_INHERITED,
             depth: depth + 1,
-            assign: (maskedCause) => {
-              defineSafeProperty(sanitizedError, 'cause', maskedCause);
-            },
+            target: { kind: 'object', target: sanitizedError, key: 'cause' },
           });
         }
 
         continue;
       }
 
-      const nextInherited: InheritedContext = {
-        isCustomKey: inherited.isCustomKey || keyRules.isCustomSensitiveKey,
-        category: keyRules.builtInCategory ?? inherited.category,
-      };
+      const nextInherited = nextInheritedContext(inherited, keyRules);
 
-      // Arrays (enforces maxArrayLength and guards against giant sparse arrays)
-      if (Array.isArray(value)) {
-        let entries: [string, unknown][];
+      // Arrays (enforces maxArrayLength, avoids giant sparse array OOM, skips frames for primitives)
+      if (isArr) {
+        let keys: string[];
         try {
-          entries = getOwnEnumerableDataEntries(value);
+          keys = Object.keys(value);
         } catch (err) {
-          handleNodeInspectionError(err, assign, options);
+          handleNodeInspectionError(err, target, setRootResult, options);
           continue;
         }
 
@@ -546,24 +624,37 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
         const cappedLength = Math.min(value.length, maxLen);
         const clonedArray = new Array<unknown>(cappedLength);
         if (isTruncated) {
-          clonedArray[cappedLength] = options.strategies.generic.replacement;
+          clonedArray[cappedLength] = genericReplacement;
         }
 
-        assign(clonedArray);
+        assignToTarget(target, clonedArray, setRootResult);
 
-        activeAncestors.add(value);
-        stack.push({ kind: 'exit', ref: value });
-
+        let containerIndices: number[] | undefined;
+        let containerKeys: string[] | undefined;
+        let containerValues: unknown[] | undefined;
         let extraNamedCount = 0;
-        for (let i = entries.length - 1; i >= 0; i -= 1) {
-          const entry = entries[i];
-          if (!entry) {
+        let inspectionFailed = false;
+
+        for (let i = 0; i < keys.length; i += 1) {
+          const propKey = keys[i];
+          if (propKey === undefined) {
             continue;
           }
-          const [propKey, propValue] = entry;
-          const numericIndex = Number(propKey);
-          const isArrayIndex =
-            Number.isInteger(numericIndex) && numericIndex >= 0 && String(numericIndex) === propKey;
+          let desc: PropertyDescriptor | undefined;
+          try {
+            desc = Object.getOwnPropertyDescriptor(value, propKey);
+          } catch (err) {
+            handleNodeInspectionError(err, target, setRootResult, options);
+            inspectionFailed = true;
+            break;
+          }
+          if (!desc || !('value' in desc) || !desc.enumerable) {
+            continue;
+          }
+
+          const propValue: unknown = desc.value;
+          const numericIndex = parseNonNegativeArrayIndex(propKey);
+          const isArrayIndex = numericIndex !== -1;
 
           if (isArrayIndex) {
             if (numericIndex >= maxLen) {
@@ -576,32 +667,72 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
             }
           }
 
-          stack.push({
-            kind: 'process',
-            value: propValue,
-            key: isArrayIndex ? undefined : propKey,
-            inherited: nextInherited,
-            depth: depth + 1,
-            assign: (maskedItem) => {
-              if (isArrayIndex) {
-                clonedArray[numericIndex] = maskedItem;
-              } else {
-                defineSafeProperty(
-                  clonedArray as unknown as Record<string, unknown>,
-                  propKey,
-                  maskedItem,
-                );
-              }
-            },
-          });
+          if (propValue === null || typeof propValue !== 'object') {
+            visitedNodes += 1;
+            const maskedItem =
+              visitedNodes > maxNodes
+                ? genericReplacement
+                : maskLeafValue(
+                    propValue,
+                    isArrayIndex ? EMPTY_KEY_RULES : resolveKeyRules(propKey, options),
+                    nextInherited,
+                    options,
+                  );
+            if (isArrayIndex) {
+              clonedArray[numericIndex] = maskedItem;
+            } else {
+              setSafePlainProperty(
+                clonedArray as unknown as Record<string, unknown>,
+                propKey,
+                maskedItem,
+              );
+            }
+          } else {
+            containerIndices ??= [];
+            containerKeys ??= [];
+            containerValues ??= [];
+            containerIndices.push(isArrayIndex ? numericIndex : -1);
+            containerKeys.push(propKey);
+            containerValues.push(propValue);
+          }
+        }
+
+        if (inspectionFailed) {
+          continue;
+        }
+
+        if (containerValues !== undefined && containerValues.length > 0 && containerIndices && containerKeys) {
+          activeAncestors ??= new WeakSet();
+          activeAncestors.add(value);
+          stack.push({ kind: 'exit', ref: value });
+
+          for (let i = containerValues.length - 1; i >= 0; i -= 1) {
+            const idx = containerIndices[i] ?? -1;
+            const propKey = containerKeys[i] ?? '';
+            const isIndex = idx !== -1;
+            stack.push({
+              kind: 'process',
+              value: containerValues[i],
+              key: isIndex ? undefined : propKey,
+              inherited: nextInherited,
+              depth: depth + 1,
+              target: isIndex
+                ? { kind: 'array', target: clonedArray, index: idx }
+                : {
+                    kind: 'object',
+                    target: clonedArray as unknown as Record<string, unknown>,
+                    key: propKey,
+                  },
+            });
+          }
         }
 
         continue;
       }
 
       // Map
-      if (value instanceof Map) {
-        const remainingBudget = Math.max(0, options.limits.maxNodes - visitedNodes);
+      if (!isPlainProto && value instanceof Map) {
+        const remainingBudget = Math.max(0, maxNodes - visitedNodes);
         const mapEntries: [unknown, unknown][] = [];
         let exceededBudget = false;
         try {
@@ -613,63 +744,62 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
             mapEntries.push(entry);
           }
         } catch (err) {
-          handleNodeInspectionError(err, assign, options);
+          handleNodeInspectionError(err, target, setRootResult, options);
           continue;
         }
 
         if (exceededBudget) {
-          assign(options.strategies.generic.replacement);
+          assignToTarget(target, genericReplacement, setRootResult);
           continue;
         }
 
         const clonedMap = new Map<unknown, unknown>();
-        assign(clonedMap);
+        assignToTarget(target, clonedMap, setRootResult);
 
-        activeAncestors.add(value);
-        stack.push({ kind: 'exit', ref: value });
+        if (mapEntries.length > 0) {
+          activeAncestors ??= new WeakSet();
+          activeAncestors.add(value);
+          stack.push({ kind: 'exit', ref: value });
 
-        for (let i = mapEntries.length - 1; i >= 0; i -= 1) {
-          const entry = mapEntries[i];
-          if (!entry) {
-            continue;
+          for (let i = mapEntries.length - 1; i >= 0; i -= 1) {
+            const entry = mapEntries[i];
+            if (!entry) {
+              continue;
+            }
+            const [mapKey, mapVal] = entry;
+            const slot: MapEntrySlot = { key: undefined, value: undefined };
+            const keyHint = typeof mapKey === 'string' ? mapKey : undefined;
+
+            stack.push({
+              kind: 'finalize-map-entry',
+              targetMap: clonedMap,
+              slot,
+            });
+            stack.push({
+              kind: 'process',
+              value: mapVal,
+              key: keyHint,
+              inherited: nextInherited,
+              depth: depth + 1,
+              target: { kind: 'map-value', slot },
+            });
+            stack.push({
+              kind: 'process',
+              value: mapKey,
+              key: undefined,
+              inherited: NO_INHERITED,
+              depth: depth + 1,
+              target: { kind: 'map-key', slot },
+            });
           }
-          const [mapKey, mapVal] = entry;
-          const slot = { key: undefined as unknown, value: undefined as unknown };
-          const keyHint = typeof mapKey === 'string' ? mapKey : undefined;
-
-          stack.push({
-            kind: 'finalize-map-entry',
-            targetMap: clonedMap,
-            slot,
-          });
-          stack.push({
-            kind: 'process',
-            value: mapVal,
-            key: keyHint,
-            inherited: nextInherited,
-            depth: depth + 1,
-            assign: (maskedVal) => {
-              slot.value = maskedVal;
-            },
-          });
-          stack.push({
-            kind: 'process',
-            value: mapKey,
-            key: undefined,
-            inherited: NO_INHERITED,
-            depth: depth + 1,
-            assign: (maskedKey) => {
-              slot.key = maskedKey;
-            },
-          });
         }
 
         continue;
       }
 
       // Set
-      if (value instanceof Set) {
-        const remainingBudget = Math.max(0, options.limits.maxNodes - visitedNodes);
+      if (!isPlainProto && value instanceof Set) {
+        const remainingBudget = Math.max(0, maxNodes - visitedNodes);
         const items: unknown[] = [];
         let exceededBudget = false;
         try {
@@ -681,75 +811,121 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
             items.push(item);
           }
         } catch (err) {
-          handleNodeInspectionError(err, assign, options);
+          handleNodeInspectionError(err, target, setRootResult, options);
           continue;
         }
 
         if (exceededBudget) {
-          assign(options.strategies.generic.replacement);
+          assignToTarget(target, genericReplacement, setRootResult);
           continue;
         }
 
         const clonedSet = new Set<unknown>();
-        assign(clonedSet);
+        assignToTarget(target, clonedSet, setRootResult);
 
-        activeAncestors.add(value);
-        stack.push({ kind: 'exit', ref: value });
+        if (items.length > 0) {
+          activeAncestors ??= new WeakSet();
+          activeAncestors.add(value);
+          stack.push({ kind: 'exit', ref: value });
 
-        for (let i = items.length - 1; i >= 0; i -= 1) {
-          const item: unknown = items[i];
-          stack.push({
-            kind: 'process',
-            value: item,
-            key: undefined,
-            inherited: nextInherited,
-            depth: depth + 1,
-            assign: (maskedItem) => {
-              clonedSet.add(maskedItem);
-            },
-          });
+          for (let i = items.length - 1; i >= 0; i -= 1) {
+            stack.push({
+              kind: 'process',
+              value: items[i],
+              key: undefined,
+              inherited: nextInherited,
+              depth: depth + 1,
+              target: { kind: 'set', target: clonedSet },
+            });
+          }
         }
 
         continue;
       }
 
       // Plain objects and objects with custom prototypes (own enumerable data properties only)
-      let entries: [string, unknown][];
+      let keys: string[];
       try {
-        entries = getOwnEnumerableDataEntries(value);
+        keys = Object.keys(value);
+        const remainingBudget = Math.max(0, maxNodes - visitedNodes);
+        if (keys.length > remainingBudget && countEnumerableDataKeys(value, keys) > remainingBudget) {
+          assignToTarget(target, genericReplacement, setRootResult);
+          continue;
+        }
       } catch (err) {
-        handleNodeInspectionError(err, assign, options);
-        continue;
-      }
-
-      const remainingBudget = Math.max(0, options.limits.maxNodes - visitedNodes);
-      if (entries.length > remainingBudget) {
-        assign(options.strategies.generic.replacement);
+        handleNodeInspectionError(err, target, setRootResult, options);
         continue;
       }
 
       const clonedObject: Record<string, unknown> = {};
-      assign(clonedObject);
+      assignToTarget(target, clonedObject, setRootResult);
 
-      activeAncestors.add(value);
-      stack.push({ kind: 'exit', ref: value });
+      if (keys.length === 0) {
+        continue;
+      }
 
-      for (let i = entries.length - 1; i >= 0; i -= 1) {
-        const entry = entries[i];
-        if (!entry) {
+      let containerKeys: string[] | undefined;
+      let containerValues: unknown[] | undefined;
+      let inspectionFailed = false;
+
+      for (let i = 0; i < keys.length; i += 1) {
+        const propKey = keys[i];
+        if (propKey === undefined) {
           continue;
         }
-        const [propKey, propValue] = entry;
-        stack.push({
-          kind: 'process',
-          value: propValue,
-          key: propKey,
-          inherited: nextInherited,
-          depth: depth + 1,
-          assign: (maskedProp) => {
-            defineSafeProperty(clonedObject, propKey, maskedProp);
-          },
-        });
+        let desc: PropertyDescriptor | undefined;
+        try {
+          desc = Object.getOwnPropertyDescriptor(value, propKey);
+        } catch (err) {
+          handleNodeInspectionError(err, target, setRootResult, options);
+          inspectionFailed = true;
+          break;
+        }
+        if (!desc || !('value' in desc) || !desc.enumerable) {
+          continue;
+        }
+
+        const propValue: unknown = desc.value;
+        if (propValue === null || typeof propValue !== 'object') {
+          visitedNodes += 1;
+          const maskedProp =
+            visitedNodes > maxNodes
+              ? genericReplacement
+              : maskLeafValue(
+                  propValue,
+                  resolveKeyRules(propKey, options),
+                  nextInherited,
+                  options,
+                );
+          setSafePlainProperty(clonedObject, propKey, maskedProp);
+        } else {
+          containerKeys ??= [];
+          containerValues ??= [];
+          containerKeys.push(propKey);
+          containerValues.push(propValue);
+        }
+      }
+
+      if (inspectionFailed) {
+        continue;
+      }
+
+      if (containerKeys !== undefined && containerValues !== undefined && containerKeys.length > 0) {
+        activeAncestors ??= new WeakSet();
+        activeAncestors.add(value);
+        stack.push({ kind: 'exit', ref: value });
+
+        for (let i = containerKeys.length - 1; i >= 0; i -= 1) {
+          const propKey = containerKeys[i] ?? '';
+          stack.push({
+            kind: 'process',
+            value: containerValues[i],
+            key: propKey,
+            inherited: nextInherited,
+            depth: depth + 1,
+            target: { kind: 'object', target: clonedObject, key: propKey },
+          });
+        }
       }
     }
 

@@ -64,6 +64,28 @@ export function defineSafeProperty(
 }
 
 /**
+ * Assigns an own enumerable data property on a freshly created plain container (`{}` / `[]` / `Error`).
+ * Uses `Object.defineProperty` when `key === '__proto__'` to prevent prototype mutation, and
+ * uses direct property store otherwise.
+ */
+export function setSafePlainProperty(
+  target: Record<string, unknown>,
+  key: string,
+  value: unknown,
+): void {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+    return;
+  }
+  target[key] = value;
+}
+
+/**
  * Returns a human-readable placeholder for opaque or unsafe-to-traverse runtime objects.
  */
 export function isPlainOrCustomObject(value: unknown): value is object {
