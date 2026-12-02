@@ -74,13 +74,30 @@ function safeKeyCount(value: unknown): number {
   return -1;
 }
 
+const UNINITIALIZED_PARAMS = Symbol('maskora.uninitializedParams');
+
+function replaceRequestField(
+  request: HttpRequestLike,
+  field: 'body' | 'headers' | 'query' | 'params',
+  maskedValue: unknown,
+): void {
+  if (maskedValue !== undefined || field in request) {
+    Object.defineProperty(request, field, {
+      value: maskedValue,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+}
+
 /**
  * Produces an immutable `MaskedHttpRequest` container (`body`, `headers`, `query`, `params`)
  * without mutating the original framework request.
  *
  * When `lazyParams` is `true` (e.g. Express app-level middleware before route matching),
- * `params` is masked on access and cached for the current `request.params` shape so
- * route parameters populated downstream are still sanitized.
+ * `params` is masked lazily on first access and re-masked only if `request.params` or its
+ * key count changes downstream.
  */
 export function createMaskedRequestData(
   request: HttpRequestLike,
@@ -103,9 +120,9 @@ export function createMaskedRequestData(
       return Object.freeze(container) as unknown as MaskedHttpRequest;
     }
 
-    let cachedRawParams: unknown = request.params;
-    let cachedKeyCount = safeKeyCount(cachedRawParams);
-    let cachedMaskedParams = maskSingleRequestPart(cachedRawParams, maskora);
+    let cachedRawParams: unknown = UNINITIALIZED_PARAMS;
+    let cachedKeyCount = -1;
+    let cachedMaskedParams: unknown;
 
     Object.defineProperty(container, 'params', {
       enumerable: true,
@@ -113,6 +130,15 @@ export function createMaskedRequestData(
       get(): unknown {
         try {
           const currentParams = request.params;
+          if (currentParams === undefined || currentParams === null) {
+            if (cachedRawParams !== currentParams) {
+              cachedRawParams = currentParams;
+              cachedKeyCount = -1;
+              cachedMaskedParams = currentParams;
+            }
+            return cachedMaskedParams;
+          }
+
           const currentCount = safeKeyCount(currentParams);
           if (currentParams !== cachedRawParams || currentCount !== cachedKeyCount) {
             cachedRawParams = currentParams;
@@ -147,17 +173,8 @@ export function applyReplacedRequestData(
   request: HttpRequestLike,
   masked: MaskedHttpRequest,
 ): void {
-  const fields = ['body', 'headers', 'query', 'params'] as const;
-
-  for (const field of fields) {
-    const maskedValue = masked[field];
-    if (maskedValue !== undefined || field in request) {
-      Object.defineProperty(request, field, {
-        value: maskedValue,
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    }
-  }
+  replaceRequestField(request, 'body', masked.body);
+  replaceRequestField(request, 'headers', masked.headers);
+  replaceRequestField(request, 'query', masked.query);
+  replaceRequestField(request, 'params', masked.params);
 }
