@@ -1,9 +1,14 @@
 /**
- * Value-based detectors for sensitive string formats.
- * Pattern checks are written to run in linear time without backtracking-prone regexes.
+ * Value-based detectors and custom pattern application.
+ * Built-in pattern checks run in linear time without backtracking-prone regexes.
  */
 
 import { extractDigits, isValidLuhn } from '../utils/luhn';
+import {
+  DEFAULT_DETECTOR_SETTINGS,
+  type CompiledCustomPattern,
+  type ResolvedDetectorSettings,
+} from './config';
 import { matchSensitiveKey, type SensitiveCategory } from './rules';
 
 export interface DetectionFinding {
@@ -190,26 +195,97 @@ export function isCreditCardValue(value: string): boolean {
 }
 
 /**
- * Detects whether a primitive value matches a known sensitive value pattern.
+ * Applies a single compiled custom pattern safely without mutating caller `RegExp` state.
+ * Handles global, sticky, and non-global patterns and safely skips zero-length matches.
  */
-export function detectSensitiveValue(value: unknown): SensitiveCategory | null {
+function applySingleCustomPattern(input: string, compiled: CompiledCustomPattern): string {
+  const regex = new RegExp(compiled.source, compiled.flags);
+
+  if (!regex.global && !regex.sticky) {
+    const match = regex.exec(input);
+    if (match === null || match[0].length === 0) {
+      return input;
+    }
+    return `${input.slice(0, match.index)}${compiled.replacement}${input.slice(match.index + match[0].length)}`;
+  }
+
+  let output = '';
+  let cursor = 0;
+  let changed = false;
+  let iterations = 0;
+  const maxIterations = input.length + 1;
+  regex.lastIndex = 0;
+
+  while (iterations < maxIterations) {
+    iterations += 1;
+    const match = regex.exec(input);
+    if (match === null) {
+      break;
+    }
+
+    if (match[0].length === 0) {
+      if (!regex.global || regex.lastIndex >= input.length) {
+        break;
+      }
+      const codePoint = input.codePointAt(regex.lastIndex) ?? 0;
+      regex.lastIndex += regex.unicode && codePoint > 0xffff ? 2 : 1;
+      continue;
+    }
+
+    output += input.slice(cursor, match.index) + compiled.replacement;
+    cursor = match.index + match[0].length;
+    changed = true;
+
+    if (!regex.global) {
+      break;
+    }
+  }
+
+  if (!changed) {
+    return input;
+  }
+
+  return `${output}${input.slice(cursor)}`;
+}
+
+/**
+ * Applies registered custom detection patterns sequentially to a string value.
+ */
+export function applyCustomPatterns(
+  input: string,
+  patterns: readonly CompiledCustomPattern[],
+): string {
+  let current = input;
+  for (const pattern of patterns) {
+    current = applySingleCustomPattern(current, pattern);
+  }
+  return current;
+}
+
+/**
+ * Detects whether a primitive value matches an enabled built-in sensitive value pattern.
+ */
+export function detectSensitiveValue(
+  value: unknown,
+  detectors: ResolvedDetectorSettings = DEFAULT_DETECTOR_SETTINGS,
+): SensitiveCategory | null {
   if (typeof value !== 'string') {
     return null;
   }
 
-  if (isJwtLikeToken(value)) {
+  if (detectors.jwt && isJwtLikeToken(value)) {
     return 'token';
   }
 
-  if (isEmailValue(value)) {
+  if (detectors.email && isEmailValue(value)) {
     return 'email';
   }
 
-  if (isCreditCardValue(value)) {
+  if (detectors.creditCard && isCreditCardValue(value)) {
     return 'creditCard';
   }
 
-  if (isPhoneValue(value)) {
+  if (detectors.phone && isPhoneValue(value)) {
     return 'phone';
   }
 
@@ -222,6 +298,7 @@ export function detectSensitiveValue(value: unknown): SensitiveCategory | null {
 export function detectSensitiveField(
   key: string | undefined,
   value: unknown,
+  detectors: ResolvedDetectorSettings = DEFAULT_DETECTOR_SETTINGS,
 ): SensitiveCategory | null {
   if (key !== undefined) {
     const keyCategory = matchSensitiveKey(key);
@@ -230,5 +307,5 @@ export function detectSensitiveField(
     }
   }
 
-  return detectSensitiveValue(value);
+  return detectSensitiveValue(value, detectors);
 }
