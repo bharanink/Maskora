@@ -2,8 +2,8 @@
 
 > **Protect Sensitive Data. Simplify Development.**
 
-> **Project Status: Early Development (Phase 4 — Advanced Sensitive Data Detection)**
-> Maskora (`v0.1.0`) provides immutable object masking, `createMaskora()` configuration, and best-effort advanced detection across text, HTTP headers, URLs, API-key formats, database connection strings, errors, and serialized JSON strings. It is not yet published to npm.
+> **Project Status: Early Development (Phase 5 — Logger Integrations)**
+> Maskora (`v0.1.0`) provides immutable object masking, `createMaskora()` configuration, best-effort advanced detection, and zero-dependency logger integrations for Pino (`maskora/pino`), Winston (`maskora/winston`), and Node.js Console (`maskora/console`). It is not yet published to npm.
 
 ## What is Maskora?
 
@@ -160,6 +160,112 @@ Configuration is immutable after `createMaskora()` returns, and unknown configur
 6. Unrelated values preserved untouched
 
 Disabling value detectors in `detectors` never disables explicit key-based masking (rules 1–3).
+
+# Logger Integrations
+
+## Why Logging Sensitive Data Is Dangerous
+
+Application logs are frequently forwarded to centralized log aggregators, error trackers, CI outputs, and third-party monitoring tools where credentials, tokens, payment card numbers, and personal data persist long after a request finishes. Accidentally logging an unmasked password, authorization header, or session cookie can lead to credential exposure and compliance issues.
+
+## Why Maskora Provides Logger Integrations
+
+Manually calling `mask()` at every log call site is error-prone. Maskora provides lightweight, dependency-free adapters for **Pino**, **Winston**, and **Node.js Console** that wrap an existing logger instance and sanitize arguments before they reach the underlying logger.
+
+> **Important:** Logger integrations only protect log calls routed through the wrapped logger (`safeLogger`, `safeConsole`). Direct calls to the original unwrapped logger, `globalThis.console`, or `process.stdout.write` are not intercepted.
+
+## Pino Integration (`maskora/pino`)
+
+Install `pino` in your application alongside Maskora (neither `pino` nor `winston` is required by Maskora's core):
+
+```typescript
+import pino from 'pino';
+import { createMaskora } from 'maskora';
+import { createMaskoraPino } from 'maskora/pino';
+
+const maskora = createMaskora();
+const logger = pino();
+const safeLogger = createMaskoraPino(logger, { maskora });
+
+safeLogger.info(
+  {
+    email: 'john@gmail.com',
+    password: 'secret123',
+    accessToken: 'abc123',
+  },
+  'User login',
+);
+
+const childLogger = safeLogger.child({ service: 'payment-service' });
+childLogger.warn({ phone: '9876543210' }, 'Retry scheduled');
+```
+
+See [docs/integrations/pino.md](./docs/integrations/pino.md) for full details.
+
+## Winston Integration (`maskora/winston`)
+
+```typescript
+import winston from 'winston';
+import { createMaskora } from 'maskora';
+import { createMaskoraWinston } from 'maskora/winston';
+
+const maskora = createMaskora();
+const logger = winston.createLogger({
+  transports: [new winston.transports.Console()],
+});
+
+const safeLogger = createMaskoraWinston(logger, { maskora });
+
+safeLogger.info('User login', {
+  email: 'john@gmail.com',
+  password: 'secret123',
+});
+```
+
+See [docs/integrations/winston.md](./docs/integrations/winston.md) for full details.
+
+## Node.js Console Integration (`maskora/console`)
+
+```typescript
+import { createMaskora } from 'maskora';
+import { createMaskoraConsole } from 'maskora/console';
+
+const maskora = createMaskora();
+const safeConsole = createMaskoraConsole({ maskora });
+
+safeConsole.log('User data:', {
+  email: 'john@gmail.com',
+  password: 'secret123',
+});
+
+safeConsole.error('Authentication failed:', {
+  accessToken: 'secret-token',
+});
+```
+
+See [docs/integrations/console.md](./docs/integrations/console.md) for full details.
+
+## Custom Maskora Configuration with Logger Integrations
+
+Pass any configured `createMaskora(...)` instance to any adapter:
+
+```typescript
+const maskora = createMaskora({
+  sensitiveKeys: ['employeeId', 'salary'],
+  strategies: {
+    password: { replacement: '[HIDDEN]' },
+  },
+  customPatterns: [{ name: 'emp', pattern: /EMP\d{5}/g, replacement: '[EMP]' }],
+});
+
+const safeLogger = createMaskoraPino(logger, { maskora });
+```
+
+## Supported Methods & Limitations
+
+- **Pino (`createMaskoraPino`):** `trace`, `debug`, `info`, `warn`, `error`, `fatal`, optional `silent`, `child(bindings, options?)`, and `level`. Preserves `this` context and never mutates the underlying logger.
+- **Winston (`createMaskoraWinston`):** `error`, `warn`, `info`, `http`, `verbose`, `debug`, `silly`, `log`, `child(defaultMeta)`, and `level`. Preserves `this` context and method chaining.
+- **Console (`createMaskoraConsole`):** Opt-in wrapper supporting `log`, `info`, `warn`, `error`, `debug`, `trace`, and `dir`. Never modifies `globalThis.console`.
+- **Security & Performance Considerations:** Arguments are masked synchronously via `mask()` / `maskText()` / `toSafeError()` before forwarding, without JSON-stringifying every argument or mutating caller inputs. If masking fails (e.g. hostile Proxy or throwing custom strategy), a sanitized `MaskoraError` is thrown without forwarding unmasked data or leaking secrets. Note that synchronous masking adds per-log CPU work proportional to payload size; keep `maxInputLength` and `maxDepth` bounded on high-throughput logging paths.
 
 ## Performance & Security Limitations
 
