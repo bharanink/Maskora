@@ -297,38 +297,173 @@ export function matchCustomStrategy(
   return customStrategies.get(normalized) ?? null;
 }
 
+const BUILTIN_KEY_MATCH_CACHE = new Map<string, SensitiveCategory | null>();
+const MAX_BUILTIN_KEY_CACHE_SIZE = 1024;
+const MAX_CUSTOM_INSTANCE_CACHE_SIZE = 512;
+const MAX_RULE_CACHED_KEY_LENGTH = 64;
+
+export interface KeyRuleResolution {
+  readonly customStrategy: CustomMaskingStrategy | null;
+  readonly isCustomSensitiveKey: boolean;
+  readonly builtInCategory: SensitiveCategory | null;
+}
+
+export const EMPTY_KEY_RULES: KeyRuleResolution = Object.freeze({
+  customStrategy: null,
+  isCustomSensitiveKey: false,
+  builtInCategory: null,
+});
+
+const BUILTIN_ONLY_RULE_RESOLUTIONS: Readonly<Record<SensitiveCategory, KeyRuleResolution>> = {
+  password: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'password' }),
+  email: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'email' }),
+  phone: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'phone' }),
+  token: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'token' }),
+  secret: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'secret' }),
+  apiCredential: Object.freeze({
+    customStrategy: null,
+    isCustomSensitiveKey: false,
+    builtInCategory: 'apiCredential',
+  }),
+  creditCard: Object.freeze({
+    customStrategy: null,
+    isCustomSensitiveKey: false,
+    builtInCategory: 'creditCard',
+  }),
+  paymentSecret: Object.freeze({
+    customStrategy: null,
+    isCustomSensitiveKey: false,
+    builtInCategory: 'paymentSecret',
+  }),
+  identity: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'identity' }),
+};
+
+const CUSTOM_RULE_INSTANCE_CACHES = new WeakMap<
+  ResolvedMaskoraOptions,
+  Map<string, KeyRuleResolution>
+>();
+
 /**
  * Matches a property key against built-in sensitive categories using token normalization
- * instead of naive substring checks.
+ * instead of naive substring checks. Uses a bounded cache for repeated key names.
  */
 export function matchSensitiveKey(key: string): SensitiveCategory | null {
-  const tokens = tokenizeKey(key);
-  if (tokens.length === 0) {
+  if (key.length === 0) {
     return null;
   }
 
-  const normalized = tokens.join('_');
-  const exactMatch = EXACT_SENSITIVE_KEY_MAP.get(normalized);
-  if (exactMatch) {
-    return exactMatch;
+  const directMatch = EXACT_SENSITIVE_KEY_MAP.get(key);
+  if (directMatch !== undefined) {
+    return directMatch;
   }
 
-  const firstToken = tokens[0] ?? '';
-  const lastToken = tokens[tokens.length - 1] ?? '';
-
-  if (NON_SENSITIVE_PREFIX_TOKENS.has(firstToken) || NON_SENSITIVE_SUFFIX_TOKENS.has(lastToken)) {
-    return null;
-  }
-
-  if (tokens.length >= 2) {
-    const lastTwo = `${tokens[tokens.length - 2] ?? ''}_${lastToken}`;
-    const twoTokenMatch = COMPOUND_SUFFIX_KEYS.get(lastTwo);
-    if (twoTokenMatch) {
-      return twoTokenMatch;
+  if (key.length <= MAX_RULE_CACHED_KEY_LENGTH) {
+    const cached = BUILTIN_KEY_MATCH_CACHE.get(key);
+    if (cached !== undefined) {
+      return cached;
     }
   }
 
-  return COMPOUND_SUFFIX_KEYS.get(lastToken) ?? null;
+  const tokens = tokenizeKey(key);
+  let matched: SensitiveCategory | null = null;
+
+  if (tokens.length > 0) {
+    const normalized = tokens.length === 1 ? (tokens[0] ?? '') : tokens.join('_');
+    const exactMatch = EXACT_SENSITIVE_KEY_MAP.get(normalized);
+    if (exactMatch !== undefined) {
+      matched = exactMatch;
+    } else {
+      const firstToken = tokens[0] ?? '';
+      const lastToken = tokens[tokens.length - 1] ?? '';
+
+      if (!NON_SENSITIVE_PREFIX_TOKENS.has(firstToken) && !NON_SENSITIVE_SUFFIX_TOKENS.has(lastToken)) {
+        if (tokens.length >= 2) {
+          const lastTwo = `${tokens[tokens.length - 2] ?? ''}_${lastToken}`;
+          const twoTokenMatch = COMPOUND_SUFFIX_KEYS.get(lastTwo);
+          if (twoTokenMatch !== undefined) {
+            matched = twoTokenMatch;
+          }
+        }
+        if (matched === null) {
+          matched = COMPOUND_SUFFIX_KEYS.get(lastToken) ?? null;
+        }
+      }
+    }
+  }
+
+  if (key.length <= MAX_RULE_CACHED_KEY_LENGTH) {
+    if (BUILTIN_KEY_MATCH_CACHE.size >= MAX_BUILTIN_KEY_CACHE_SIZE) {
+      const oldestKey = BUILTIN_KEY_MATCH_CACHE.keys().next().value;
+      if (oldestKey !== undefined) {
+        BUILTIN_KEY_MATCH_CACHE.delete(oldestKey);
+      }
+    }
+    BUILTIN_KEY_MATCH_CACHE.set(key, matched);
+  }
+
+  return matched;
+}
+
+/**
+ * Resolves custom strategies, custom sensitive keys, and built-in categories for a property key
+ * with per-instance bounded caching and zero allocations on default instances.
+ */
+export function resolveKeyRules(
+  key: string | undefined,
+  options: ResolvedMaskoraOptions,
+): KeyRuleResolution {
+  if (key === undefined || key.length === 0) {
+    return EMPTY_KEY_RULES;
+  }
+
+  const hasCustomRules = options.customStrategies.size > 0 || options.sensitiveKeys.size > 0;
+  if (!hasCustomRules) {
+    const builtInCategory = matchSensitiveKey(key);
+    return builtInCategory === null ? EMPTY_KEY_RULES : BUILTIN_ONLY_RULE_RESOLUTIONS[builtInCategory];
+  }
+
+  let instanceCache = CUSTOM_RULE_INSTANCE_CACHES.get(options);
+  if (instanceCache === undefined) {
+    instanceCache = new Map<string, KeyRuleResolution>();
+    CUSTOM_RULE_INSTANCE_CACHES.set(options, instanceCache);
+  }
+
+  if (key.length <= MAX_RULE_CACHED_KEY_LENGTH) {
+    const cached = instanceCache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+  }
+
+  const normalized = normalizeKey(key);
+  const customStrategy =
+    normalized.length > 0 ? (options.customStrategies.get(normalized) ?? null) : null;
+  const isCustomSensitiveKey =
+    normalized.length > 0 ? options.sensitiveKeys.has(normalized) : false;
+  const builtInCategory = matchSensitiveKey(key);
+
+  const resolution: KeyRuleResolution =
+    customStrategy === null && !isCustomSensitiveKey
+      ? builtInCategory === null
+        ? EMPTY_KEY_RULES
+        : BUILTIN_ONLY_RULE_RESOLUTIONS[builtInCategory]
+      : {
+          customStrategy,
+          isCustomSensitiveKey,
+          builtInCategory,
+        };
+
+  if (key.length <= MAX_RULE_CACHED_KEY_LENGTH) {
+    if (instanceCache.size >= MAX_CUSTOM_INSTANCE_CACHE_SIZE) {
+      const oldestKey = instanceCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        instanceCache.delete(oldestKey);
+      }
+    }
+    instanceCache.set(key, resolution);
+  }
+
+  return resolution;
 }
 
 /**
