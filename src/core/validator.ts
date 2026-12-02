@@ -10,6 +10,7 @@ import {
   DEFAULT_DETECTOR_SETTINGS,
   DEFAULT_MASKING_CHARACTER,
   DEFAULT_MAX_DEPTH,
+  DEFAULT_MAX_INPUT_LENGTH,
   DEFAULT_REDACTION_TEXT,
   type CompiledCustomPattern,
   type CustomMaskingStrategy,
@@ -24,13 +25,25 @@ const TOP_LEVEL_KEYS = new Set([
   'maskingCharacter',
   'replacement',
   'maxDepth',
+  'maxInputLength',
   'detectors',
   'strategies',
   'customPatterns',
   'customStrategies',
 ]);
 
-const DETECTOR_KEYS = new Set(['email', 'phone', 'jwt', 'creditCard']);
+const DETECTOR_KEYS = new Set([
+  'email',
+  'phone',
+  'jwt',
+  'creditCard',
+  'text',
+  'url',
+  'apiKey',
+  'connectionString',
+  'jsonString',
+]);
+
 const STRATEGY_CATEGORY_KEYS = new Set([
   'password',
   'token',
@@ -153,11 +166,16 @@ function validateDetectors(value: unknown): ResolvedDetectorSettings {
   }
 
   const entries = readConfigEntries(value, 'detectors', DETECTOR_KEYS);
-  const resolved = {
+  const resolved: Record<keyof ResolvedDetectorSettings, boolean> = {
     email: DEFAULT_DETECTOR_SETTINGS.email,
     phone: DEFAULT_DETECTOR_SETTINGS.phone,
     jwt: DEFAULT_DETECTOR_SETTINGS.jwt,
     creditCard: DEFAULT_DETECTOR_SETTINGS.creditCard,
+    text: DEFAULT_DETECTOR_SETTINGS.text,
+    url: DEFAULT_DETECTOR_SETTINGS.url,
+    apiKey: DEFAULT_DETECTOR_SETTINGS.apiKey,
+    connectionString: DEFAULT_DETECTOR_SETTINGS.connectionString,
+    jsonString: DEFAULT_DETECTOR_SETTINGS.jsonString,
   };
 
   for (const [key, entryValue] of entries) {
@@ -167,9 +185,7 @@ function validateDetectors(value: unknown): ResolvedDetectorSettings {
     if (typeof entryValue !== 'boolean') {
       throw new MaskoraError(`Invalid configuration: detectors.${key} must be a boolean.`);
     }
-    if (key === 'email' || key === 'phone' || key === 'jwt' || key === 'creditCard') {
-      resolved[key] = entryValue;
-    }
+    resolved[key as keyof ResolvedDetectorSettings] = entryValue;
   }
 
   return Object.freeze(resolved);
@@ -366,6 +382,12 @@ export function validateAndResolveOptions(options: MaskoraOptions = {}): Resolve
       ? DEFAULT_MAX_DEPTH
       : validatePositiveInteger(rawMaxDepth, 'maxDepth');
 
+  const rawMaxInputLength = topEntries.get('maxInputLength');
+  const maxInputLength =
+    rawMaxInputLength === undefined
+      ? DEFAULT_MAX_INPUT_LENGTH
+      : validatePositiveInteger(rawMaxInputLength, 'maxInputLength');
+
   const rawSensitiveKeys = topEntries.get('sensitiveKeys');
   const sensitiveKeys =
     rawSensitiveKeys === undefined ? new Set<string>() : validateSensitiveKeys(rawSensitiveKeys);
@@ -399,6 +421,7 @@ export function validateAndResolveOptions(options: MaskoraOptions = {}): Resolve
     replacement: strategies.generic.replacement,
     maskingCharacter,
     maxDepth,
+    maxInputLength,
     sensitiveKeys,
     detectors,
     strategies,

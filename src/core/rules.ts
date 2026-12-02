@@ -66,21 +66,27 @@ const EXACT_SENSITIVE_KEY_MAP: ReadonlyMap<string, SensitiveCategory> = new Map<
   ['telephone', 'phone'],
   ['phone_number', 'phone'],
 
-  // Tokens
+  // Tokens & session cookies
   ['token', 'token'],
   ['access_token', 'token'],
   ['refresh_token', 'token'],
   ['auth_token', 'token'],
+  ['csrf_token', 'token'],
+  ['xsrf_token', 'token'],
+  ['session_id', 'token'],
+  ['cookie', 'token'],
+  ['set_cookie', 'token'],
 
   // Secrets
   ['secret', 'secret'],
   ['client_secret', 'secret'],
   ['app_secret', 'secret'],
 
-  // API credentials
+  // API credentials & auth headers
   ['api_key', 'apiCredential'],
   ['api_secret', 'apiCredential'],
   ['authorization', 'apiCredential'],
+  ['proxy_authorization', 'apiCredential'],
 
   // Payment
   ['card_number', 'creditCard'],
@@ -97,7 +103,7 @@ const EXACT_SENSITIVE_KEY_MAP: ReadonlyMap<string, SensitiveCategory> = new Map<
 
 /**
  * Compound key suffixes permitted when paired with an earlier qualifier
- * (e.g. `userPassword`, `billing_email`, `stripe_api_key`).
+ * (e.g. `userPassword`, `billing_email`, `stripe_api_key`, `X-Auth-Token`).
  */
 const COMPOUND_SUFFIX_KEYS: ReadonlyMap<string, SensitiveCategory> = new Map<
   string,
@@ -116,6 +122,8 @@ const COMPOUND_SUFFIX_KEYS: ReadonlyMap<string, SensitiveCategory> = new Map<
   ['access_token', 'token'],
   ['refresh_token', 'token'],
   ['auth_token', 'token'],
+  ['csrf_token', 'token'],
+  ['xsrf_token', 'token'],
   ['secret', 'secret'],
   ['client_secret', 'secret'],
   ['app_secret', 'secret'],
@@ -197,6 +205,7 @@ const NON_SENSITIVE_SUFFIX_TOKENS: ReadonlySet<string> = new Set([
   'rules',
   'strength',
   'age',
+  'consent',
 ]);
 
 /**

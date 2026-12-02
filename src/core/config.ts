@@ -7,6 +7,7 @@ import { MaskoraError } from '../utils/safe-object';
 export const DEFAULT_REDACTION_TEXT = '[REDACTED]';
 export const DEFAULT_MASKING_CHARACTER = '*';
 export const DEFAULT_MAX_DEPTH = 64;
+export const DEFAULT_MAX_INPUT_LENGTH = 1_000_000;
 
 export interface MaskoraConfig {
   /** Replacement string used by generic and token redaction strategies. */
@@ -25,6 +26,11 @@ export interface DetectorSettings {
   readonly phone?: boolean;
   readonly jwt?: boolean;
   readonly creditCard?: boolean;
+  readonly text?: boolean;
+  readonly url?: boolean;
+  readonly apiKey?: boolean;
+  readonly connectionString?: boolean;
+  readonly jsonString?: boolean;
 }
 
 export interface ResolvedDetectorSettings {
@@ -32,6 +38,11 @@ export interface ResolvedDetectorSettings {
   readonly phone: boolean;
   readonly jwt: boolean;
   readonly creditCard: boolean;
+  readonly text: boolean;
+  readonly url: boolean;
+  readonly apiKey: boolean;
+  readonly connectionString: boolean;
+  readonly jsonString: boolean;
 }
 
 export interface ReplacementStrategyOptions {
@@ -96,6 +107,7 @@ export interface MaskoraOptions {
   readonly maskingCharacter?: string;
   readonly replacement?: string;
   readonly maxDepth?: number;
+  readonly maxInputLength?: number;
   readonly detectors?: DetectorSettings;
   readonly strategies?: StrategySettings;
   readonly customPatterns?: readonly CustomPattern[];
@@ -106,6 +118,7 @@ export interface ResolvedMaskoraOptions {
   readonly replacement: string;
   readonly maskingCharacter: string;
   readonly maxDepth: number;
+  readonly maxInputLength: number;
   readonly sensitiveKeys: ReadonlySet<string>;
   readonly detectors: ResolvedDetectorSettings;
   readonly strategies: ResolvedStrategySettings;
@@ -123,6 +136,11 @@ export const DEFAULT_DETECTOR_SETTINGS: ResolvedDetectorSettings = Object.freeze
   phone: true,
   jwt: true,
   creditCard: true,
+  text: true,
+  url: true,
+  apiKey: true,
+  connectionString: true,
+  jsonString: true,
 });
 
 /**
