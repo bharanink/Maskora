@@ -184,7 +184,7 @@ export function isJwtLikeToken(value: string): boolean {
     return false;
   }
 
-  if (candidate.indexOf('.', dot2 + 1) !== -1) {
+  if (candidate.includes('.', dot2 + 1)) {
     return false;
   }
 

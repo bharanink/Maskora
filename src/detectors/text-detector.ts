@@ -251,7 +251,11 @@ function maskKeyValuePairsInText(input: string, options: ResolvedMaskoraOptions)
         }
 
         const rules = resolveKeyRules(rawKey, options);
-        if (rules.customStrategy === null && !rules.isCustomSensitiveKey && rules.builtInCategory === null) {
+        if (
+          rules.customStrategy === null &&
+          !rules.isCustomSensitiveKey &&
+          rules.builtInCategory === null
+        ) {
           return fullMatch;
         }
 

@@ -315,11 +315,31 @@ export const EMPTY_KEY_RULES: KeyRuleResolution = Object.freeze({
 });
 
 const BUILTIN_ONLY_RULE_RESOLUTIONS: Readonly<Record<SensitiveCategory, KeyRuleResolution>> = {
-  password: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'password' }),
-  email: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'email' }),
-  phone: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'phone' }),
-  token: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'token' }),
-  secret: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'secret' }),
+  password: Object.freeze({
+    customStrategy: null,
+    isCustomSensitiveKey: false,
+    builtInCategory: 'password',
+  }),
+  email: Object.freeze({
+    customStrategy: null,
+    isCustomSensitiveKey: false,
+    builtInCategory: 'email',
+  }),
+  phone: Object.freeze({
+    customStrategy: null,
+    isCustomSensitiveKey: false,
+    builtInCategory: 'phone',
+  }),
+  token: Object.freeze({
+    customStrategy: null,
+    isCustomSensitiveKey: false,
+    builtInCategory: 'token',
+  }),
+  secret: Object.freeze({
+    customStrategy: null,
+    isCustomSensitiveKey: false,
+    builtInCategory: 'secret',
+  }),
   apiCredential: Object.freeze({
     customStrategy: null,
     isCustomSensitiveKey: false,
@@ -335,7 +355,11 @@ const BUILTIN_ONLY_RULE_RESOLUTIONS: Readonly<Record<SensitiveCategory, KeyRuleR
     isCustomSensitiveKey: false,
     builtInCategory: 'paymentSecret',
   }),
-  identity: Object.freeze({ customStrategy: null, isCustomSensitiveKey: false, builtInCategory: 'identity' }),
+  identity: Object.freeze({
+    customStrategy: null,
+    isCustomSensitiveKey: false,
+    builtInCategory: 'identity',
+  }),
 };
 
 const CUSTOM_RULE_INSTANCE_CACHES = new WeakMap<
@@ -376,7 +400,10 @@ export function matchSensitiveKey(key: string): SensitiveCategory | null {
       const firstToken = tokens[0] ?? '';
       const lastToken = tokens[tokens.length - 1] ?? '';
 
-      if (!NON_SENSITIVE_PREFIX_TOKENS.has(firstToken) && !NON_SENSITIVE_SUFFIX_TOKENS.has(lastToken)) {
+      if (
+        !NON_SENSITIVE_PREFIX_TOKENS.has(firstToken) &&
+        !NON_SENSITIVE_SUFFIX_TOKENS.has(lastToken)
+      ) {
         if (tokens.length >= 2) {
           const lastTwo = `${tokens[tokens.length - 2] ?? ''}_${lastToken}`;
           const twoTokenMatch = COMPOUND_SUFFIX_KEYS.get(lastTwo);
@@ -384,9 +411,7 @@ export function matchSensitiveKey(key: string): SensitiveCategory | null {
             matched = twoTokenMatch;
           }
         }
-        if (matched === null) {
-          matched = COMPOUND_SUFFIX_KEYS.get(lastToken) ?? null;
-        }
+        matched ??= COMPOUND_SUFFIX_KEYS.get(lastToken) ?? null;
       }
     }
   }
@@ -419,7 +444,9 @@ export function resolveKeyRules(
   const hasCustomRules = options.customStrategies.size > 0 || options.sensitiveKeys.size > 0;
   if (!hasCustomRules) {
     const builtInCategory = matchSensitiveKey(key);
-    return builtInCategory === null ? EMPTY_KEY_RULES : BUILTIN_ONLY_RULE_RESOLUTIONS[builtInCategory];
+    return builtInCategory === null
+      ? EMPTY_KEY_RULES
+      : BUILTIN_ONLY_RULE_RESOLUTIONS[builtInCategory];
   }
 
   let instanceCache = CUSTOM_RULE_INSTANCE_CACHES.get(options);

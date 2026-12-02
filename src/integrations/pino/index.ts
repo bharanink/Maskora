@@ -4,10 +4,7 @@
  */
 
 import { MaskoraError } from '../../utils/safe-object';
-import {
-  invokeMaskedLogMethod,
-  resolveIntegrationMaskora,
-} from '../shared/mask-log-arguments';
+import { invokeMaskedLogMethod, resolveIntegrationMaskora } from '../shared/mask-log-arguments';
 import {
   type MaskoraPinoLogMethod,
   type MaskoraPinoLogger,

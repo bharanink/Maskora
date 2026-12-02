@@ -43,9 +43,7 @@ function hasApiKeyPrefixHint(trimmed: string): boolean {
     case 103: // 'g' -> gh* / github_pat_
       return c1 === 104 || (c1 === 105 && trimmed.startsWith('github_pat_'));
     case 65: // 'A' -> AKIA / ASIA / AIza
-      return (
-        trimmed.startsWith('AKIA') || trimmed.startsWith('ASIA') || trimmed.startsWith('AIza')
-      );
+      return trimmed.startsWith('AKIA') || trimmed.startsWith('ASIA') || trimmed.startsWith('AIza');
     case 120: // 'x' -> xox
       return c1 === 111 && trimmed.charCodeAt(2) === 120;
     default:

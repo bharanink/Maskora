@@ -52,7 +52,12 @@ function isAlreadyCanonicalSnakeCase(key: string): boolean {
   return true;
 }
 
-function pushCamelTokensFromSlice(key: string, segStart: number, segEnd: number, out: string[]): void {
+function pushCamelTokensFromSlice(
+  key: string,
+  segStart: number,
+  segEnd: number,
+  out: string[],
+): void {
   let start = segStart;
 
   for (let i = segStart + 1; i < segEnd; i += 1) {

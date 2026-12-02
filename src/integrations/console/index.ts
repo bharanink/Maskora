@@ -60,10 +60,7 @@ export function createMaskoraConsole(options: MaskoraConsoleOptions = {}): Masko
     error: wrapArgsMethod(target.error),
     debug: wrapArgsMethod(target.debug),
     trace(...args: unknown[]): void {
-      const traceFn =
-        typeof target.trace === 'function'
-          ? (target.trace as (...a: unknown[]) => void)
-          : target.log;
+      const traceFn = typeof target.trace === 'function' ? target.trace : target.log;
       invokeMaskedLogMethod(traceFn, target, args, maskora);
     },
     dir(item?: unknown, dirOptions?: ConsoleDirOptions): void {

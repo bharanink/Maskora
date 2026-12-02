@@ -259,7 +259,10 @@ function maskDirectSpecialObject(
   return undefined;
 }
 
-function nextInheritedContext(inherited: InheritedContext, rules: KeyRuleResolution): InheritedContext {
+function nextInheritedContext(
+  inherited: InheritedContext,
+  rules: KeyRuleResolution,
+): InheritedContext {
   const isCustomKey = inherited.isCustomKey || rules.isCustomSensitiveKey;
   const category = rules.builtInCategory ?? inherited.category;
   if (!isCustomKey && category === null) {
@@ -271,7 +274,11 @@ function nextInheritedContext(inherited: InheritedContext, rules: KeyRuleResolut
   return { isCustomKey, category };
 }
 
-function assignToTarget(target: AssignTarget, value: unknown, rootSetter: (val: unknown) => void): void {
+function assignToTarget(
+  target: AssignTarget,
+  value: unknown,
+  rootSetter: (val: unknown) => void,
+): void {
   switch (target.kind) {
     case 'root':
       rootSetter(value);
@@ -385,7 +392,11 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
       }
 
       if (keyRules.customStrategy !== null) {
-        assignToTarget(target, executeCustomStrategy(keyRules.customStrategy, value, options), setRootResult);
+        assignToTarget(
+          target,
+          executeCustomStrategy(keyRules.customStrategy, value, options),
+          setRootResult,
+        );
         continue;
       }
 
@@ -485,7 +496,11 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
 
         if (ArrayBuffer.isView(value)) {
           const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
-          assignToTarget(target, masked !== undefined ? masked : cloneTypedBuffer(value), setRootResult);
+          assignToTarget(
+            target,
+            masked !== undefined ? masked : cloneTypedBuffer(value),
+            setRootResult,
+          );
           continue;
         }
 
@@ -508,7 +523,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
         }
       }
 
-      if (activeAncestors !== null && activeAncestors.has(value)) {
+      if (activeAncestors?.has(value)) {
         assignToTarget(target, '[Circular]', setRootResult);
         continue;
       }
@@ -635,11 +650,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
         let extraNamedCount = 0;
         let inspectionFailed = false;
 
-        for (let i = 0; i < keys.length; i += 1) {
-          const propKey = keys[i];
-          if (propKey === undefined) {
-            continue;
-          }
+        for (const propKey of keys) {
           let desc: PropertyDescriptor | undefined;
           try {
             desc = Object.getOwnPropertyDescriptor(value, propKey);
@@ -701,7 +712,12 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
           continue;
         }
 
-        if (containerValues !== undefined && containerValues.length > 0 && containerIndices && containerKeys) {
+        if (
+          containerValues !== undefined &&
+          containerValues.length > 0 &&
+          containerIndices &&
+          containerKeys
+        ) {
           activeAncestors ??= new WeakSet();
           activeAncestors.add(value);
           stack.push({ kind: 'exit', ref: value });
@@ -848,7 +864,10 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
       try {
         keys = Object.keys(value);
         const remainingBudget = Math.max(0, maxNodes - visitedNodes);
-        if (keys.length > remainingBudget && countEnumerableDataKeys(value, keys) > remainingBudget) {
+        if (
+          keys.length > remainingBudget &&
+          countEnumerableDataKeys(value, keys) > remainingBudget
+        ) {
           assignToTarget(target, genericReplacement, setRootResult);
           continue;
         }
@@ -868,11 +887,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
       let containerValues: unknown[] | undefined;
       let inspectionFailed = false;
 
-      for (let i = 0; i < keys.length; i += 1) {
-        const propKey = keys[i];
-        if (propKey === undefined) {
-          continue;
-        }
+      for (const propKey of keys) {
         let desc: PropertyDescriptor | undefined;
         try {
           desc = Object.getOwnPropertyDescriptor(value, propKey);
@@ -891,12 +906,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
           const maskedProp =
             visitedNodes > maxNodes
               ? genericReplacement
-              : maskLeafValue(
-                  propValue,
-                  resolveKeyRules(propKey, options),
-                  nextInherited,
-                  options,
-                );
+              : maskLeafValue(propValue, resolveKeyRules(propKey, options), nextInherited, options);
           setSafePlainProperty(clonedObject, propKey, maskedProp);
         } else {
           containerKeys ??= [];
@@ -910,7 +920,11 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
         continue;
       }
 
-      if (containerKeys !== undefined && containerValues !== undefined && containerKeys.length > 0) {
+      if (
+        containerKeys !== undefined &&
+        containerValues !== undefined &&
+        containerKeys.length > 0
+      ) {
         activeAncestors ??= new WeakSet();
         activeAncestors.add(value);
         stack.push({ kind: 'exit', ref: value });

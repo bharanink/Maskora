@@ -44,15 +44,8 @@ export function toSafeError(error: Error, maskora: MaskoraInstance): Error {
     // `masked` is a freshly constructed plain `MaskedError` object with only safe own data properties
     const maskedKeys = Object.keys(masked);
     const safeRecord = safeError as unknown as Record<string, unknown>;
-    for (let i = 0; i < maskedKeys.length; i += 1) {
-      const key = maskedKeys[i];
-      if (
-        key === undefined ||
-        key === 'name' ||
-        key === 'message' ||
-        key === 'stack' ||
-        key === 'cause'
-      ) {
+    for (const key of maskedKeys) {
+      if (key === 'name' || key === 'message' || key === 'stack' || key === 'cause') {
         continue;
       }
       setSafePlainProperty(safeRecord, key, masked[key]);

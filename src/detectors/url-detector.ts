@@ -12,11 +12,7 @@ import {
   isJwtLikeToken,
   isPhoneValue,
 } from '../core/detector';
-import {
-  applyCategoryMask,
-  executeCustomStrategy,
-  resolveKeyRules,
-} from '../core/rules';
+import { applyCategoryMask, executeCustomStrategy, resolveKeyRules } from '../core/rules';
 import { normalizeKey } from '../utils/normalize-key';
 import { isApiKeyValue } from './api-key-detector';
 
