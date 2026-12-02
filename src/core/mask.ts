@@ -1,7 +1,8 @@
 /**
- * Core masking pipeline, `createMaskora` factory API, and backward-compatible `mask` entry point.
+ * Core masking pipeline, `createMaskora` factory API, and `mask` / `maskText` entry points.
  */
 
+import { maskTextWithOptions } from '../detectors/text-detector';
 import {
   resolveConfig,
   type MaskoraConfig,
@@ -22,6 +23,7 @@ export interface MaskContext {
 export interface MaskoraInstance {
   mask(data: Error): MaskedError;
   mask<T>(data: T): T;
+  maskText(text: string): string;
 }
 
 /**
@@ -46,8 +48,13 @@ export function createMaskora(options: MaskoraOptions = {}): MaskoraInstance {
     return traverseAndMask(data, resolved);
   }
 
+  function maskTextWithInstance(text: string): string {
+    return maskTextWithOptions(text, resolved, traverseAndMask);
+  }
+
   return Object.freeze({
     mask: maskWithInstance,
+    maskText: maskTextWithInstance,
   });
 }
 
@@ -61,8 +68,8 @@ const DEFAULT_MASKORA_INSTANCE = createMaskora();
  * - Replaces circular references with `"[Circular]"`.
  * - Converts `Error` instances into sanitized plain objects (`MaskedError`).
  *
- * Note: Automated detection uses explicit field-name matching and structural value patterns,
- * and cannot guarantee detection of every sensitive value.
+ * Note: Automated detection is best-effort using explicit field-name matching, configured rules,
+ * and structural value patterns, and cannot guarantee detection of every sensitive value.
  */
 export function mask(data: Error, options?: MaskOptions): MaskedError;
 export function mask<T>(data: T, options?: MaskOptions): T;
@@ -77,4 +84,21 @@ export function mask(data: unknown, options?: MaskOptions): unknown {
     maxDepth: context.config.maxDepth,
   });
   return traverseAndMask(data, resolved);
+}
+
+/**
+ * Masks sensitive information inside plain text, URLs, connection strings, serialized JSON,
+ * key-value pairs, API keys, emails, JWT-shaped tokens, credit cards, and contextual phones.
+ */
+export function maskText(text: string, options?: MaskOptions): string {
+  if (options?.config === undefined) {
+    return DEFAULT_MASKORA_INSTANCE.maskText(text);
+  }
+
+  const context = createMaskContext(options);
+  const resolved = validateAndResolveOptions({
+    replacement: context.config.replacement,
+    maxDepth: context.config.maxDepth,
+  });
+  return maskTextWithOptions(text, resolved, traverseAndMask);
 }

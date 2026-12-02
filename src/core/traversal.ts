@@ -2,22 +2,27 @@
  * Iterative, immutable, getter-safe traversal engine for Maskora.
  */
 
+import { isApiKeyValue, maskPrivateKeyBlocks } from '../detectors/api-key-detector';
+import { maskConnectionString } from '../detectors/connection-string-detector';
+import {
+  readSafeErrorMessage,
+  readSafeErrorName,
+  readSafeErrorStack,
+  sanitizeErrorMessage,
+  sanitizeErrorStack,
+} from '../detectors/error-detector';
+import { detectHeaderCategory, isHeadersInstance } from '../detectors/header-detector';
+import { maskJsonString } from '../detectors/json-string-detector';
+import { maskTextWithOptions } from '../detectors/text-detector';
+import { isUrlCandidate, maskUrlString } from '../detectors/url-detector';
 import { maskGeneric } from '../strategies/index';
 import {
   MaskoraError,
   defineSafeProperty,
-  getOwnDataProperty,
   getOwnEnumerableDataEntries,
 } from '../utils/safe-object';
 import { type ResolvedMaskoraOptions } from './config';
-import {
-  applyCustomPatterns,
-  detectSensitiveValue,
-  isCreditCardValue,
-  isEmailValue,
-  isJwtLikeToken,
-  isPhoneValue,
-} from './detector';
+import { applyCustomPatterns, detectSensitiveValue } from './detector';
 import {
   applyCategoryMask,
   executeCustomStrategy,
@@ -31,6 +36,7 @@ export interface MaskedError {
   readonly name: string;
   readonly message: string;
   readonly cause?: unknown;
+  readonly stack?: string;
   readonly [key: string]: unknown;
 }
 
@@ -66,98 +72,6 @@ const NO_INHERITED: InheritedContext = Object.freeze({
   category: null,
 });
 
-const TRAILING_PUNCTUATION = new Set(['.', ',', ';', ')', ']', '}', '!', '?', ':', '"', "'"]);
-const LEADING_PUNCTUATION = new Set(['(', '[', '{', '"', "'"]);
-
-function sanitizeTokenInMessage(token: string, options: ResolvedMaskoraOptions): string {
-  let start = 0;
-  let end = token.length;
-
-  while (start < end && LEADING_PUNCTUATION.has(token[start] ?? '')) {
-    start += 1;
-  }
-  while (end > start && TRAILING_PUNCTUATION.has(token[end - 1] ?? '')) {
-    end -= 1;
-  }
-
-  if (start >= end) {
-    return token;
-  }
-
-  const core = token.slice(start, end);
-  let maskedCore: string | null = null;
-
-  if (options.detectors.jwt && isJwtLikeToken(core)) {
-    maskedCore = String(applyCategoryMask('token', core, options));
-  } else if (options.detectors.email && isEmailValue(core)) {
-    maskedCore = String(applyCategoryMask('email', core, options));
-  } else if (options.detectors.creditCard && isCreditCardValue(core)) {
-    maskedCore = String(applyCategoryMask('creditCard', core, options));
-  } else if (options.detectors.phone && isPhoneValue(core)) {
-    maskedCore = String(applyCategoryMask('phone', core, options));
-  }
-
-  if (maskedCore === null) {
-    return token;
-  }
-
-  return `${token.slice(0, start)}${maskedCore}${token.slice(end)}`;
-}
-
-function sanitizeErrorMessage(message: string, options: ResolvedMaskoraOptions): string {
-  if (message.length === 0) {
-    return message;
-  }
-
-  const afterCustomPatterns =
-    options.customPatterns.length > 0
-      ? applyCustomPatterns(message, options.customPatterns)
-      : message;
-
-  if (options.detectors.creditCard && isCreditCardValue(afterCustomPatterns)) {
-    return String(applyCategoryMask('creditCard', afterCustomPatterns, options));
-  }
-  if (options.detectors.phone && isPhoneValue(afterCustomPatterns)) {
-    return String(applyCategoryMask('phone', afterCustomPatterns, options));
-  }
-
-  const parts = afterCustomPatterns.split(' ');
-  for (let i = 0; i < parts.length; i += 1) {
-    const part = parts[i] ?? '';
-    if (part.length > 0) {
-      parts[i] = sanitizeTokenInMessage(part, options);
-    }
-  }
-
-  return parts.join(' ');
-}
-
-function readSafeErrorName(err: Error): string {
-  const ownName = getOwnDataProperty(err, 'name');
-  if (typeof ownName === 'string' && ownName.length > 0) {
-    return ownName;
-  }
-
-  let proto: unknown = Object.getPrototypeOf(err);
-  while (proto !== null && typeof proto === 'object') {
-    const protoName = getOwnDataProperty(proto, 'name');
-    if (typeof protoName === 'string' && protoName.length > 0) {
-      return protoName;
-    }
-    proto = Object.getPrototypeOf(proto);
-  }
-
-  return 'Error';
-}
-
-function readSafeErrorMessage(err: Error): string {
-  const ownMessage = getOwnDataProperty(err, 'message');
-  if (typeof ownMessage === 'string') {
-    return ownMessage;
-  }
-  return '';
-}
-
 function cloneTypedBuffer(view: ArrayBufferView): Uint8Array | DataView {
   const copy = new Uint8Array(view.byteLength);
   copy.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
@@ -190,6 +104,58 @@ function resolveKeyRules(
     isCustomSensitiveKey: matchCustomSensitiveKey(key, options.sensitiveKeys),
     builtInCategory: matchSensitiveKey(key),
   };
+}
+
+function maskUnmatchedString(value: string, options: ResolvedMaskoraOptions): string {
+  if (value.length === 0) {
+    return '';
+  }
+
+  if (value.length > options.maxInputLength) {
+    return options.strategies.generic.replacement;
+  }
+
+  // Serialized JSON check (runs before free-text scanning when enabled)
+  if (options.detectors.jsonString) {
+    const maskedJson = maskJsonString(value, options, traverseAndMask);
+    if (maskedJson !== null) {
+      return maskedJson;
+    }
+  }
+
+  const afterCustomPatterns =
+    options.customPatterns.length > 0 ? applyCustomPatterns(value, options.customPatterns) : value;
+
+  // Built-in standalone value-based detectors (takes precedence for exact matches e.g. `Bearer <jwt>`)
+  const detectedCategory = detectSensitiveValue(afterCustomPatterns, options.detectors);
+  if (detectedCategory !== null) {
+    return String(applyCategoryMask(detectedCategory, afterCustomPatterns, options));
+  }
+
+  if (options.detectors.apiKey && isApiKeyValue(afterCustomPatterns)) {
+    return options.strategies.token.replacement;
+  }
+
+  if (options.detectors.connectionString) {
+    const maskedDb = maskConnectionString(afterCustomPatterns, options);
+    if (maskedDb !== afterCustomPatterns) {
+      return maskedDb;
+    }
+  }
+
+  if (options.detectors.url && isUrlCandidate(afterCustomPatterns)) {
+    return maskUrlString(afterCustomPatterns, options);
+  }
+
+  if (options.detectors.text) {
+    return maskTextWithOptions(afterCustomPatterns, { ...options, customPatterns: [] });
+  }
+
+  if (options.detectors.apiKey) {
+    return maskPrivateKeyBlocks(afterCustomPatterns, options.strategies.generic.replacement);
+  }
+
+  return afterCustomPatterns;
 }
 
 function maskLeafValue(
@@ -249,19 +215,9 @@ function maskLeafValue(
     return applyCategoryMask(inherited.category, value, options);
   }
 
-  // 5: Custom detection patterns and enabled built-in value detectors
+  // 4-5: Built-in value detectors and advanced text/format detectors
   if (typeof value === 'string') {
-    const afterCustomPatterns =
-      options.customPatterns.length > 0
-        ? applyCustomPatterns(value, options.customPatterns)
-        : value;
-
-    const detectedCategory = detectSensitiveValue(afterCustomPatterns, options.detectors);
-    if (detectedCategory !== null) {
-      return applyCategoryMask(detectedCategory, afterCustomPatterns, options);
-    }
-
-    return afterCustomPatterns;
+    return maskUnmatchedString(value, options);
   }
 
   // 6: Preserve unrelated non-string values
@@ -377,11 +333,48 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
         if (masked !== undefined) {
           assign(masked);
         } else {
-          const clonedUrl = new URL(value.href);
-          if (clonedUrl.password.length > 0) {
+          const maskedUrl = maskUrlString(value.href, options);
+          const clonedUrl = new URL(maskedUrl);
+          if (value.password.length > 0) {
             clonedUrl.password = options.strategies.password.replacement;
           }
           assign(clonedUrl);
+        }
+        continue;
+      }
+
+      if (isHeadersInstance(value)) {
+        const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
+        if (masked !== undefined) {
+          assign(masked);
+        } else {
+          const clonedHeaders = new Headers();
+          for (const [headerName, headerValue] of Headers.prototype.entries.call(value)) {
+            const customStrategy = matchCustomStrategy(headerName, options.customStrategies);
+            if (customStrategy !== null) {
+              clonedHeaders.append(
+                headerName,
+                executeCustomStrategy(
+                  customStrategy,
+                  headerValue,
+                  options.strategies.generic.replacement,
+                ),
+              );
+              continue;
+            }
+            const headerCategory = detectHeaderCategory(headerName, options.sensitiveKeys);
+            if (headerCategory === 'custom') {
+              clonedHeaders.append(headerName, options.strategies.generic.replacement);
+            } else if (headerCategory !== null) {
+              clonedHeaders.append(
+                headerName,
+                String(applyCategoryMask(headerCategory, headerValue, options)),
+              );
+            } else {
+              clonedHeaders.append(headerName, maskUnmatchedString(headerValue, options));
+            }
+          }
+          assign(clonedHeaders);
         }
         continue;
       }
@@ -440,6 +433,17 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
           name: readSafeErrorName(value),
           message: sanitizeErrorMessage(readSafeErrorMessage(value), options),
         };
+
+        const rawStack = readSafeErrorStack(value);
+        if (rawStack !== undefined) {
+          Object.defineProperty(sanitizedError, 'stack', {
+            value: sanitizeErrorStack(rawStack, options),
+            writable: true,
+            enumerable: false,
+            configurable: true,
+          });
+        }
+
         assign(sanitizedError);
 
         activeAncestors.add(value);
