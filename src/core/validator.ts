@@ -68,6 +68,22 @@ const CUSTOM_PATTERN_KEYS = new Set(['name', 'pattern', 'replacement']);
 
 const DANGEROUS_CONFIG_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+const EMPTY_SENSITIVE_KEYS: ReadonlySet<string> = new Set<string>();
+const EMPTY_CUSTOM_PATTERNS: readonly CompiledCustomPattern[] = Object.freeze([]);
+const EMPTY_CUSTOM_STRATEGIES: ReadonlyMap<string, CustomMaskingStrategy> = new Map<
+  string,
+  CustomMaskingStrategy
+>();
+const DEFAULT_MASK_RUN = DEFAULT_MASKING_CHARACTER.repeat(8);
+const DEFAULT_RESOLVED_STRATEGIES: ResolvedStrategySettings = Object.freeze({
+  password: Object.freeze({ replacement: DEFAULT_MASK_RUN }),
+  token: Object.freeze({ replacement: DEFAULT_REDACTION_TEXT }),
+  email: Object.freeze({ visibleLocalCharacters: 1 }),
+  phone: Object.freeze({ visibleLastDigits: 4 }),
+  creditCard: Object.freeze({ visibleLastDigits: 4 }),
+  generic: Object.freeze({ replacement: DEFAULT_REDACTION_TEXT }),
+});
+
 function assertSafeConfigKeyName(key: string, sectionName: string): void {
   const trimmed = key.trim();
   if (DANGEROUS_CONFIG_KEYS.has(trimmed) || DANGEROUS_CONFIG_KEYS.has(normalizeKey(trimmed))) {
@@ -186,6 +202,14 @@ function validateLimits(
   legacyMaxDepth: unknown,
   legacyMaxInputLength: unknown,
 ): ResolvedResourceLimits {
+  if (
+    limitsValue === undefined &&
+    legacyMaxDepth === undefined &&
+    legacyMaxInputLength === undefined
+  ) {
+    return DEFAULT_LIMITS;
+  }
+
   const resolved = {
     maxDepth: DEFAULT_LIMITS.maxDepth,
     maxNodes: DEFAULT_LIMITS.maxNodes,
@@ -350,6 +374,15 @@ function validateStrategies(
   defaultTokenReplacement: string,
   defaultGenericReplacement: string,
 ): ResolvedStrategySettings {
+  if (
+    value === undefined &&
+    defaultPasswordReplacement === DEFAULT_MASK_RUN &&
+    defaultTokenReplacement === DEFAULT_REDACTION_TEXT &&
+    defaultGenericReplacement === DEFAULT_REDACTION_TEXT
+  ) {
+    return DEFAULT_RESOLVED_STRATEGIES;
+  }
+
   if (value === undefined) {
     return Object.freeze({
       password: Object.freeze({ replacement: defaultPasswordReplacement }),
@@ -390,7 +423,7 @@ function validateCustomPatterns(
   defaultReplacement: string,
 ): readonly CompiledCustomPattern[] {
   if (value === undefined) {
-    return Object.freeze([]);
+    return EMPTY_CUSTOM_PATTERNS;
   }
 
   if (!Array.isArray(value)) {
@@ -433,7 +466,7 @@ function validateCustomPatterns(
 
 function validateCustomStrategies(value: unknown): ReadonlyMap<string, CustomMaskingStrategy> {
   if (value === undefined) {
-    return new Map<string, CustomMaskingStrategy>();
+    return EMPTY_CUSTOM_STRATEGIES;
   }
 
   const entries = readConfigEntries(value, 'customStrategies');
@@ -472,6 +505,28 @@ function validateCustomStrategies(value: unknown): ReadonlyMap<string, CustomMas
  * Never mutates or freezes the original caller configuration.
  */
 export function validateAndResolveOptions(options: MaskoraOptions = {}): ResolvedMaskoraOptions {
+  if (!isPlainConfigObject(options)) {
+    throw new MaskoraError('Invalid configuration: options must be a plain object.');
+  }
+
+  const keys = Object.keys(options);
+  if (keys.length === 0) {
+    return Object.freeze({
+      replacement: DEFAULT_REDACTION_TEXT,
+      maskingCharacter: DEFAULT_MASKING_CHARACTER,
+      maxDepth: DEFAULT_LIMITS.maxDepth,
+      maxInputLength: DEFAULT_LIMITS.maxStringLength,
+      limits: DEFAULT_LIMITS,
+      failureMode: 'throw',
+      onError: undefined,
+      sensitiveKeys: EMPTY_SENSITIVE_KEYS,
+      detectors: DEFAULT_DETECTOR_SETTINGS,
+      strategies: DEFAULT_RESOLVED_STRATEGIES,
+      customPatterns: EMPTY_CUSTOM_PATTERNS,
+      customStrategies: EMPTY_CUSTOM_STRATEGIES,
+    });
+  }
+
   const topEntries = readConfigEntries(options, 'options', TOP_LEVEL_KEYS);
 
   const rawMaskingChar = topEntries.get('maskingCharacter');
@@ -496,7 +551,7 @@ export function validateAndResolveOptions(options: MaskoraOptions = {}): Resolve
 
   const rawSensitiveKeys = topEntries.get('sensitiveKeys');
   const sensitiveKeys =
-    rawSensitiveKeys === undefined ? new Set<string>() : validateSensitiveKeys(rawSensitiveKeys);
+    rawSensitiveKeys === undefined ? EMPTY_SENSITIVE_KEYS : validateSensitiveKeys(rawSensitiveKeys);
 
   const detectors = validateDetectors(topEntries.get('detectors'));
 
