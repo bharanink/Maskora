@@ -4,6 +4,7 @@ node_modules/
 # Build output
 dist/
 benchmarks/.cache/
+examples/.cache/
 
 # Test & coverage
 coverage/

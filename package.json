@@ -15,6 +15,15 @@
     "secrets"
   ],
   "license": "MIT",
+  "homepage": "https://github.com/bharanink/Maskora#readme",
+  "bugs": {
+    "url": "https://github.com/bharanink/Maskora/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bharanink/Maskora.git"
+  },
+  "sideEffects": false,
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -89,13 +98,16 @@
         "types": "./dist/nestjs.d.cts",
         "default": "./dist/nestjs.cjs"
       }
-    }
+    },
+    "./package.json": "./package.json"
   },
   "peerDependencies": {
     "@nestjs/common": ">=10.0.0",
     "express": ">=4.18.0",
     "fastify": ">=4.0.0",
-    "rxjs": ">=7.0.0"
+    "pino": ">=8.0.0",
+    "rxjs": ">=7.0.0",
+    "winston": ">=3.0.0"
   },
   "peerDependenciesMeta": {
     "@nestjs/common": {
@@ -107,27 +119,38 @@
     "fastify": {
       "optional": true
     },
+    "pino": {
+      "optional": true
+    },
     "rxjs": {
+      "optional": true
+    },
+    "winston": {
       "optional": true
     }
   },
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "SECURITY.md"
   ],
   "engines": {
     "node": ">=18.0.0"
   },
   "scripts": {
+    "dev": "tsup --watch",
     "build": "tsup",
+    "clean": "node -e \"import('node:fs').then((fs)=>fs.rmSync('dist',{recursive:true,force:true}))\"",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "benchmark": "node benchmarks/run.mjs"
+    "examples:check": "node examples/verify.mjs",
+    "benchmark": "node benchmarks/run.mjs",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run examples:check && npm run build"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
