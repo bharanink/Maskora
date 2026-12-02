@@ -2,8 +2,8 @@
 
 > **Protect Sensitive Data. Simplify Development.**
 
-> **Project Status: Early Development (Phase 5 — Logger Integrations)**
-> Maskora (`v0.1.0`) provides immutable object masking, `createMaskora()` configuration, best-effort advanced detection, and zero-dependency logger integrations for Pino (`maskora/pino`), Winston (`maskora/winston`), and Node.js Console (`maskora/console`). It is not yet published to npm.
+> **Project Status: Early Development (Phase 6 — Node.js Framework Integrations)**
+> Maskora (`v0.1.0`) provides immutable object masking, `createMaskora()` configuration, best-effort advanced detection, logger adapters (`maskora/pino`, `maskora/winston`, `maskora/console`), and framework integrations (`maskora/express`, `maskora/fastify`, `maskora/nestjs`). It is not yet published to npm.
 
 ## What is Maskora?
 
@@ -266,6 +266,98 @@ const safeLogger = createMaskoraPino(logger, { maskora });
 - **Winston (`createMaskoraWinston`):** `error`, `warn`, `info`, `http`, `verbose`, `debug`, `silly`, `log`, `child(defaultMeta)`, and `level`. Preserves `this` context and method chaining.
 - **Console (`createMaskoraConsole`):** Opt-in wrapper supporting `log`, `info`, `warn`, `error`, `debug`, `trace`, and `dir`. Never modifies `globalThis.console`.
 - **Security & Performance Considerations:** Arguments are masked synchronously via `mask()` / `maskText()` / `toSafeError()` before forwarding, without JSON-stringifying every argument or mutating caller inputs. If masking fails (e.g. hostile Proxy or throwing custom strategy), a sanitized `MaskoraError` is thrown without forwarding unmasked data or leaking secrets. Note that synchronous masking adds per-log CPU work proportional to payload size; keep `maxInputLength` and `maxDepth` bounded on high-throughput logging paths.
+
+# Framework Integrations
+
+## Why Framework Integrations Are Useful
+
+HTTP frameworks receive sensitive data across request bodies, headers (`Authorization`, `Cookie`, `X-API-Key`), query parameters, and route parameters. Framework integrations attach a sanitized `request.maskora` object (`{ body, headers, query, params }`) automatically on incoming requests so route handlers, audit logs, and error reporters can inspect or log request metadata safely without mutating the original request needed for authentication or business logic.
+
+> **Important:** Providing a sanitized `request.maskora` object does **not** automatically prevent application code from logging the original unmasked `req.body`, `req.headers`, `req.query`, or `req.params`. Developers must log `request.maskora` (or combine with a Maskora logger integration) to protect log output.
+
+## Framework-Specific Installation Requirements
+
+Express, Fastify, and NestJS are optional peer dependencies—none are required by core `maskora`:
+
+- **Express (`maskora/express`):** requires `express` (`>=4.18.0`).
+- **Fastify (`maskora/fastify`):** requires `fastify` (`>=4.0.0`).
+- **NestJS (`maskora/nestjs`):** requires `@nestjs/common` (`>=10.0.0`), `@nestjs/core`, `reflect-metadata`, and `rxjs` (`>=7.0.0`).
+
+## Express.js Integration (`maskora/express`)
+
+```typescript
+import express from 'express';
+import { createMaskora } from 'maskora';
+import { maskoraExpress } from 'maskora/express';
+
+const app = express();
+const maskora = createMaskora();
+
+app.use(express.json());
+app.use(maskoraExpress({ maskora }));
+
+app.post('/login', (req, res) => {
+  console.log(req.maskora?.body);
+  res.json({ message: 'Login successful' });
+});
+```
+
+- Masks `body`, `headers`, `query`, and `params` (with lazy route-param masking so app-level `app.use(maskoraExpress())` still masks route parameters populated downstream).
+- Does **not** mutate `req.body`, `req.headers`, `req.query`, or `req.params` by default.
+- Opt-in `replaceRequest: true` is disabled by default; see [docs/integrations/express.md](./docs/integrations/express.md).
+
+## Fastify Integration (`maskora/fastify`)
+
+```typescript
+import Fastify from 'fastify';
+import { createMaskora } from 'maskora';
+import { maskoraFastify } from 'maskora/fastify';
+
+const app = Fastify();
+const maskora = createMaskora();
+
+await app.register(maskoraFastify, { maskora });
+
+app.post('/login', async (request) => {
+  console.log(request.maskora?.body);
+  return { message: 'Login successful' };
+});
+```
+
+- Uses Fastify's `decorateRequest` and `preHandler` lifecycle hook and respects Fastify plugin encapsulation scopes.
+- See [docs/integrations/fastify.md](./docs/integrations/fastify.md).
+
+## NestJS Integration (`maskora/nestjs`)
+
+```typescript
+import { Controller, Get, Module, Req, UseInterceptors } from '@nestjs/common';
+import { MaskoraInterceptor, MaskoraModule, type NestRequestLike } from 'maskora/nestjs';
+
+@Module({
+  imports: [MaskoraModule.forRoot()],
+})
+export class AppModule {}
+
+@Controller('users')
+@UseInterceptors(MaskoraInterceptor)
+export class UserController {
+  @Get()
+  findUsers(@Req() req: NestRequestLike) {
+    console.log(req.maskora?.headers);
+    return { status: 'ok' };
+  }
+}
+```
+
+- Supports `MaskoraModule.forRoot()`, `MaskoraModule.forRootAsync()`, `MaskoraService`, `MASKORA_INSTANCE`, `MASKORA_OPTIONS`, and `MaskoraInterceptor`.
+- **Response masking is disabled by default (`maskResponse: false`):** masking HTTP responses indiscriminately can break authentication endpoints that return tokens or session data. Enable `maskResponse: true` only when intentionally sanitizing response payloads.
+- See [docs/integrations/nestjs.md](./docs/integrations/nestjs.md).
+
+## Custom Configuration & Security / Performance Considerations
+
+- Pass any `createMaskora({ sensitiveKeys, strategies, customPatterns, ... })` instance to `maskoraExpress({ maskora })`, `app.register(maskoraFastify, { maskora })`, or `MaskoraModule.forRoot({ maskora })`.
+- Request parts are masked once per request without re-reading streams, without JSON-stringifying objects, and without retaining request references after the request ends.
+- Invalid configuration options throw `MaskoraError` at setup time; runtime masking failures propagate a sanitized `MaskoraError` without leaking raw request secrets.
 
 ## Performance & Security Limitations
 
