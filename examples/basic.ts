@@ -1,42 +1,41 @@
-import { createMaskora, mask } from '../src/index';
+import { createMaskora, mask, maskText } from '../src/index';
 
 /**
- * Basic Phase 3 example demonstrating both `mask()` and `createMaskora()` using synthetic values.
+ * Basic Phase 4 example demonstrating `mask()`, `maskText()`, and `createMaskora()`
+ * using synthetic placeholder values.
  */
 const customerRecord = {
   name: 'Arun',
   email: 'arun@gmail.com',
   password: 'example-only-password',
   employeeId: 'EMP10234',
-  salary: 75000,
-  tokenCount: 2,
-  account: {
-    accessToken: 'example-only-token',
-    phone: '9876543210',
+  headers: {
+    Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.example.signature',
+    'Content-Type': 'application/json',
   },
+  callbackUrl: 'https://example.com/login?email=john@gmail.com&access_token=abc123&redirect=/home',
+  databaseUri: 'mongodb://admin:examplePass123@localhost:27017/shop',
 };
 
-// Default zero-config masking
-const defaultSafe = mask(customerRecord);
+const safeRecord = mask(customerRecord);
+const safeLog = maskText('Login failed for user john@gmail.com with password mySecret123');
 
-// Configured Maskora instance
 const secure = createMaskora({
-  sensitiveKeys: ['employeeId', 'salary'],
-  strategies: {
-    password: { replacement: '[HIDDEN]' },
-    email: { visibleLocalCharacters: 2 },
-    phone: { visibleLastDigits: 4 },
+  sensitiveKeys: ['employeeId'],
+  detectors: {
+    email: true,
+    phone: true,
+    jwt: true,
+    creditCard: true,
+    url: true,
+    connectionString: true,
   },
-  customPatterns: [
-    {
-      name: 'employee-id',
-      pattern: /EMP\d{5}/g,
-      replacement: '[EMPLOYEE ID]',
-    },
-  ],
 });
 
-const customSafe = secure.mask(customerRecord);
+const safeCustomRecord = secure.mask(customerRecord);
+const safeUrl = secure.maskText('https://example.com?access_token=abc123&redirect=/home');
 
-console.info('Default mask output:', defaultSafe);
-console.info('Configured mask output:', customSafe);
+console.info('Default mask output:', safeRecord);
+console.info('Masked text output:', safeLog);
+console.info('Configured mask output:', safeCustomRecord);
+console.info('Configured URL output:', safeUrl);
