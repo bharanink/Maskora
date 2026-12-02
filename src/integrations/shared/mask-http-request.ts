@@ -111,14 +111,21 @@ export function createMaskedRequestData(
       enumerable: true,
       configurable: false,
       get(): unknown {
-        const currentParams = request.params;
-        const currentCount = safeKeyCount(currentParams);
-        if (currentParams !== cachedRawParams || currentCount !== cachedKeyCount) {
-          cachedRawParams = currentParams;
-          cachedKeyCount = currentCount;
-          cachedMaskedParams = maskSingleRequestPart(currentParams, maskora);
+        try {
+          const currentParams = request.params;
+          const currentCount = safeKeyCount(currentParams);
+          if (currentParams !== cachedRawParams || currentCount !== cachedKeyCount) {
+            cachedRawParams = currentParams;
+            cachedKeyCount = currentCount;
+            cachedMaskedParams = maskSingleRequestPart(currentParams, maskora);
+          }
+          return cachedMaskedParams;
+        } catch (err) {
+          if (err instanceof MaskoraError) {
+            throw err;
+          }
+          throw new MaskoraError('Maskora: unable to safely mask HTTP request parameters.');
         }
-        return cachedMaskedParams;
       },
     });
 

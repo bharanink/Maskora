@@ -51,11 +51,7 @@ function maskQueryParamValue(
 
   const customStrategy = matchCustomStrategy(decodedKey, options.customStrategies);
   if (customStrategy !== null) {
-    return executeCustomStrategy(
-      customStrategy,
-      decodedValue,
-      options.strategies.generic.replacement,
-    );
+    return executeCustomStrategy(customStrategy, decodedValue, options);
   }
 
   if (matchCustomSensitiveKey(decodedKey, options.sensitiveKeys)) {

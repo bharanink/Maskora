@@ -1,5 +1,8 @@
 /**
- * Iterative, immutable, getter-safe traversal engine for Maskora.
+ * Iterative, immutable, getter-safe, fail-closed traversal engine for Maskora.
+ * Enforces resource limits (`maxDepth`, `maxNodes`, `maxStringLength`, `maxArrayLength`),
+ * protects against prototype pollution (`__proto__`, `constructor`, `prototype`),
+ * and reports errors safely via `MaskoraError` / `onError` without leaking raw secrets.
  */
 
 import { isApiKeyValue, maskPrivateKeyBlocks } from '../detectors/api-key-detector';
@@ -29,6 +32,7 @@ import {
   matchCustomSensitiveKey,
   matchCustomStrategy,
   matchSensitiveKey,
+  reportMaskoraFailure,
   type SensitiveCategory,
 } from './rules';
 
@@ -111,7 +115,7 @@ function maskUnmatchedString(value: string, options: ResolvedMaskoraOptions): st
     return '';
   }
 
-  if (value.length > options.maxInputLength) {
+  if (value.length > options.limits.maxStringLength) {
     return options.strategies.generic.replacement;
   }
 
@@ -124,9 +128,11 @@ function maskUnmatchedString(value: string, options: ResolvedMaskoraOptions): st
   }
 
   const afterCustomPatterns =
-    options.customPatterns.length > 0 ? applyCustomPatterns(value, options.customPatterns) : value;
+    options.detectors.customPatterns && options.customPatterns.length > 0
+      ? applyCustomPatterns(value, options.customPatterns)
+      : value;
 
-  // Built-in standalone value-based detectors (takes precedence for exact matches e.g. `Bearer <jwt>`)
+  // Built-in standalone value-based detectors
   const detectedCategory = detectSensitiveValue(afterCustomPatterns, options.detectors);
   if (detectedCategory !== null) {
     return String(applyCategoryMask(detectedCategory, afterCustomPatterns, options));
@@ -170,11 +176,7 @@ function maskLeafValue(
 
   if (typeof value === 'function') {
     if (rules.customStrategy !== null) {
-      return executeCustomStrategy(
-        rules.customStrategy,
-        value,
-        options.strategies.generic.replacement,
-      );
+      return executeCustomStrategy(rules.customStrategy, value, options);
     }
     if (rules.isCustomSensitiveKey) {
       return maskGeneric(value, options.strategies.generic.replacement);
@@ -188,11 +190,7 @@ function maskLeafValue(
   // Rule priority:
   // 1-3: Explicit custom sensitive keys, built-in sensitive keys, field-specific custom strategies
   if (rules.customStrategy !== null) {
-    return executeCustomStrategy(
-      rules.customStrategy,
-      value,
-      options.strategies.generic.replacement,
-    );
+    return executeCustomStrategy(rules.customStrategy, value, options);
   }
 
   if (rules.isCustomSensitiveKey) {
@@ -231,11 +229,7 @@ function maskDirectSpecialObject(
   options: ResolvedMaskoraOptions,
 ): unknown {
   if (rules.customStrategy !== null) {
-    return executeCustomStrategy(
-      rules.customStrategy,
-      value,
-      options.strategies.generic.replacement,
-    );
+    return executeCustomStrategy(rules.customStrategy, value, options);
   }
 
   if (rules.isCustomSensitiveKey || inherited.isCustomKey) {
@@ -250,12 +244,31 @@ function maskDirectSpecialObject(
   return undefined;
 }
 
+function handleNodeInspectionError(
+  error: unknown,
+  assign: (maskedValue: unknown) => void,
+  options: ResolvedMaskoraOptions,
+): void {
+  const sanitizedError =
+    error instanceof MaskoraError
+      ? error
+      : new MaskoraError('Unable to safely inspect object properties.');
+  reportMaskoraFailure(options, sanitizedError);
+  if (options.failureMode === 'redact') {
+    assign(options.strategies.generic.replacement);
+    return;
+  }
+  throw sanitizedError;
+}
+
 /**
  * Traverses an arbitrary JavaScript value iteratively and returns a deeply sanitized copy.
- * Never mutates the original input, never invokes getters, and guards against circular references.
+ * Never mutates the original input, never invokes getters, enforces resource limits,
+ * and fails closed on errors without exposing raw sensitive values.
  */
 export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions): unknown {
   let rootResult: unknown;
+  let visitedNodes = 0;
   const activeAncestors = new WeakSet();
 
   const stack: StackFrame[] = [
@@ -289,6 +302,14 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
       }
 
       const { value, key, inherited, depth, assign } = frame;
+
+      // Enforce global node budget across traversal to prevent CPU/memory exhaustion
+      visitedNodes += 1;
+      if (visitedNodes > options.limits.maxNodes) {
+        assign(options.strategies.generic.replacement);
+        continue;
+      }
+
       const keyRules = resolveKeyRules(key, options);
 
       // Primitives, null, undefined, functions
@@ -299,13 +320,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
 
       // Field-specific custom strategy overrides container traversal for that field
       if (keyRules.customStrategy !== null) {
-        assign(
-          executeCustomStrategy(
-            keyRules.customStrategy,
-            value,
-            options.strategies.generic.replacement,
-          ),
-        );
+        assign(executeCustomStrategy(keyRules.customStrategy, value, options));
         continue;
       }
 
@@ -354,11 +369,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
             if (customStrategy !== null) {
               clonedHeaders.append(
                 headerName,
-                executeCustomStrategy(
-                  customStrategy,
-                  headerValue,
-                  options.strategies.generic.replacement,
-                ),
+                executeCustomStrategy(customStrategy, headerValue, options),
               );
               continue;
             }
@@ -416,16 +427,24 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
       }
 
       // Guard against excessive nesting depth
-      if (depth >= options.maxDepth) {
+      if (depth >= options.limits.maxDepth) {
         assign(options.strategies.generic.replacement);
         continue;
       }
 
-      // Error instances -> sanitized plain object (or redacted if under sensitive key)
+      // Error instances (including AggregateError) -> sanitized plain object
       if (value instanceof Error) {
         const masked = maskDirectSpecialObject(value, keyRules, inherited, options);
         if (masked !== undefined) {
           assign(masked);
+          continue;
+        }
+
+        let ownEntries: [string, unknown][];
+        try {
+          ownEntries = getOwnEnumerableDataEntries(value);
+        } catch (err) {
+          handleNodeInspectionError(err, assign, options);
           continue;
         }
 
@@ -449,7 +468,7 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
         activeAncestors.add(value);
         stack.push({ kind: 'exit', ref: value });
 
-        const ownEntries = getOwnEnumerableDataEntries(value);
+        let hasErrorsProp = false;
         for (let i = ownEntries.length - 1; i >= 0; i -= 1) {
           const entry = ownEntries[i];
           if (!entry) {
@@ -458,6 +477,9 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
           const [propKey, propValue] = entry;
           if (propKey === 'name' || propKey === 'message' || propKey === 'stack') {
             continue;
+          }
+          if (propKey === 'errors') {
+            hasErrorsProp = true;
           }
           stack.push({
             kind: 'process',
@@ -469,6 +491,22 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
               defineSafeProperty(sanitizedError, propKey, maskedProp);
             },
           });
+        }
+
+        if (!hasErrorsProp) {
+          const errorsDescriptor = Object.getOwnPropertyDescriptor(value, 'errors');
+          if (errorsDescriptor && 'value' in errorsDescriptor) {
+            stack.push({
+              kind: 'process',
+              value: errorsDescriptor.value,
+              key: 'errors',
+              inherited: NO_INHERITED,
+              depth: depth + 1,
+              assign: (maskedErrors) => {
+                defineSafeProperty(sanitizedError, 'errors', maskedErrors);
+              },
+            });
+          }
         }
 
         const causeDescriptor = Object.getOwnPropertyDescriptor(value, 'cause');
@@ -493,15 +531,30 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
         category: keyRules.builtInCategory ?? inherited.category,
       };
 
-      // Arrays
+      // Arrays (enforces maxArrayLength and guards against giant sparse arrays)
       if (Array.isArray(value)) {
-        const clonedArray = new Array<unknown>(value.length);
+        let entries: [string, unknown][];
+        try {
+          entries = getOwnEnumerableDataEntries(value);
+        } catch (err) {
+          handleNodeInspectionError(err, assign, options);
+          continue;
+        }
+
+        const maxLen = options.limits.maxArrayLength;
+        const isTruncated = value.length > maxLen;
+        const cappedLength = Math.min(value.length, maxLen);
+        const clonedArray = new Array<unknown>(cappedLength);
+        if (isTruncated) {
+          clonedArray[cappedLength] = options.strategies.generic.replacement;
+        }
+
         assign(clonedArray);
 
         activeAncestors.add(value);
         stack.push({ kind: 'exit', ref: value });
 
-        const entries = getOwnEnumerableDataEntries(value);
+        let extraNamedCount = 0;
         for (let i = entries.length - 1; i >= 0; i -= 1) {
           const entry = entries[i];
           if (!entry) {
@@ -511,6 +564,17 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
           const numericIndex = Number(propKey);
           const isArrayIndex =
             Number.isInteger(numericIndex) && numericIndex >= 0 && String(numericIndex) === propKey;
+
+          if (isArrayIndex) {
+            if (numericIndex >= maxLen) {
+              continue;
+            }
+          } else {
+            extraNamedCount += 1;
+            if (extraNamedCount > maxLen) {
+              continue;
+            }
+          }
 
           stack.push({
             kind: 'process',
@@ -537,15 +601,33 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
 
       // Map
       if (value instanceof Map) {
+        const remainingBudget = Math.max(0, options.limits.maxNodes - visitedNodes);
+        const mapEntries: [unknown, unknown][] = [];
+        let exceededBudget = false;
+        try {
+          for (const entry of Map.prototype.entries.call(value) as Iterable<[unknown, unknown]>) {
+            if (mapEntries.length >= remainingBudget) {
+              exceededBudget = true;
+              break;
+            }
+            mapEntries.push(entry);
+          }
+        } catch (err) {
+          handleNodeInspectionError(err, assign, options);
+          continue;
+        }
+
+        if (exceededBudget) {
+          assign(options.strategies.generic.replacement);
+          continue;
+        }
+
         const clonedMap = new Map<unknown, unknown>();
         assign(clonedMap);
 
         activeAncestors.add(value);
         stack.push({ kind: 'exit', ref: value });
 
-        const mapEntries = Array.from(
-          Map.prototype.entries.call(value) as Iterable<[unknown, unknown]>,
-        );
         for (let i = mapEntries.length - 1; i >= 0; i -= 1) {
           const entry = mapEntries[i];
           if (!entry) {
@@ -587,13 +669,33 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
 
       // Set
       if (value instanceof Set) {
+        const remainingBudget = Math.max(0, options.limits.maxNodes - visitedNodes);
+        const items: unknown[] = [];
+        let exceededBudget = false;
+        try {
+          for (const item of Set.prototype.values.call(value) as Iterable<unknown>) {
+            if (items.length >= remainingBudget) {
+              exceededBudget = true;
+              break;
+            }
+            items.push(item);
+          }
+        } catch (err) {
+          handleNodeInspectionError(err, assign, options);
+          continue;
+        }
+
+        if (exceededBudget) {
+          assign(options.strategies.generic.replacement);
+          continue;
+        }
+
         const clonedSet = new Set<unknown>();
         assign(clonedSet);
 
         activeAncestors.add(value);
         stack.push({ kind: 'exit', ref: value });
 
-        const items = Array.from(Set.prototype.values.call(value) as Iterable<unknown>);
         for (let i = items.length - 1; i >= 0; i -= 1) {
           const item: unknown = items[i];
           stack.push({
@@ -612,13 +714,26 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
       }
 
       // Plain objects and objects with custom prototypes (own enumerable data properties only)
+      let entries: [string, unknown][];
+      try {
+        entries = getOwnEnumerableDataEntries(value);
+      } catch (err) {
+        handleNodeInspectionError(err, assign, options);
+        continue;
+      }
+
+      const remainingBudget = Math.max(0, options.limits.maxNodes - visitedNodes);
+      if (entries.length > remainingBudget) {
+        assign(options.strategies.generic.replacement);
+        continue;
+      }
+
       const clonedObject: Record<string, unknown> = {};
       assign(clonedObject);
 
       activeAncestors.add(value);
       stack.push({ kind: 'exit', ref: value });
 
-      const entries = getOwnEnumerableDataEntries(value);
       for (let i = entries.length - 1; i >= 0; i -= 1) {
         const entry = entries[i];
         if (!entry) {
@@ -643,6 +758,8 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
     if (error instanceof MaskoraError) {
       throw error;
     }
-    throw new MaskoraError('Maskora failed to safely sanitize the provided value.');
+    const sanitized = new MaskoraError('Maskora failed to safely sanitize the provided value.');
+    reportMaskoraFailure(options, sanitized);
+    throw sanitized;
   }
 }

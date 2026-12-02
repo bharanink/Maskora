@@ -1,5 +1,5 @@
 /**
- * Core rule definitions, key matching, custom strategy execution, and category masking.
+ * Core rule definitions, key matching, fail-closed strategy execution, and category masking.
  */
 
 import {
@@ -12,7 +12,11 @@ import {
   type MaskingStrategy,
 } from '../strategies/index';
 import { normalizeKey, tokenizeKey } from '../utils/normalize-key';
-import { MaskoraError } from '../utils/safe-object';
+import {
+  MaskoraError,
+  defineSafeProperty,
+  getOwnEnumerableDataEntries,
+} from '../utils/safe-object';
 import {
   DEFAULT_REDACTION_TEXT,
   type CustomMaskingStrategy,
@@ -209,6 +213,55 @@ const NON_SENSITIVE_SUFFIX_TOKENS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Safely invokes the configured `onError` callback with a sanitized `MaskoraError`.
+ * Never throws from the error handler and never exposes raw input values.
+ */
+export function reportMaskoraFailure(options: ResolvedMaskoraOptions, error: MaskoraError): void {
+  if (!options.onError) {
+    return;
+  }
+  try {
+    options.onError(error);
+  } catch {
+    // Never propagate exceptions from user error callbacks with potential side effects
+  }
+}
+
+/**
+ * Creates a shallow, frozen snapshot of object inputs passed to custom strategies
+ * so accidental mutations inside user strategy functions cannot alter caller objects.
+ */
+function createSafeCustomStrategyInput(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+
+  if (Buffer.isBuffer(value)) {
+    return Object.freeze(Buffer.from(value));
+  }
+
+  if (value instanceof Date) {
+    return new Date(value.getTime());
+  }
+
+  if (Array.isArray(value)) {
+    const capped = value.slice(0, 1000);
+    return Object.freeze(capped);
+  }
+
+  try {
+    const entries = getOwnEnumerableDataEntries(value);
+    const snapshot: Record<string, unknown> = {};
+    for (const [k, v] of entries) {
+      defineSafeProperty(snapshot, k, v);
+    }
+    return Object.freeze(snapshot);
+  } catch {
+    return Object.freeze({});
+  }
+}
+
+/**
  * Matches a property key against developer-supplied custom sensitive keys using normalized tokens
  * without naive substring matching.
  */
@@ -279,23 +332,38 @@ export function matchSensitiveKey(key: string): SensitiveCategory | null {
 }
 
 /**
- * Executes a custom masking strategy safely, validating its return value and never exposing
- * raw secrets in errors or silently returning the original value.
+ * Executes a custom masking strategy safely using an isolated frozen snapshot,
+ * validating its return value and enforcing the configured `failureMode` (`throw` or `redact`).
  */
 export function executeCustomStrategy(
   strategy: CustomMaskingStrategy,
   value: unknown,
-  fallbackReplacement: string,
+  options: ResolvedMaskoraOptions,
 ): string {
+  const fallbackReplacement = options.strategies.generic.replacement;
+  const safeArg = createSafeCustomStrategyInput(value);
+
   let result: unknown;
   try {
-    result = strategy(value);
+    result = strategy(safeArg);
   } catch {
-    throw new MaskoraError('Maskora: custom masking strategy execution failed.');
+    const failure = new MaskoraError('Maskora: custom masking strategy execution failed.');
+    reportMaskoraFailure(options, failure);
+    if (options.failureMode === 'redact') {
+      return fallbackReplacement;
+    }
+    throw failure;
   }
 
   if (typeof result !== 'string' || result.trim().length === 0) {
-    throw new MaskoraError('Maskora: custom masking strategy must return a non-empty string.');
+    const failure = new MaskoraError(
+      'Maskora: custom masking strategy must return a non-empty string.',
+    );
+    reportMaskoraFailure(options, failure);
+    if (options.failureMode === 'redact') {
+      return fallbackReplacement;
+    }
+    throw failure;
   }
 
   if (
@@ -305,9 +373,14 @@ export function executeCustomStrategy(
     value !== fallbackReplacement &&
     value !== DEFAULT_REDACTION_TEXT
   ) {
-    throw new MaskoraError(
+    const failure = new MaskoraError(
       'Maskora: custom masking strategy must not return the original sensitive value.',
     );
+    reportMaskoraFailure(options, failure);
+    if (options.failureMode === 'redact') {
+      return fallbackReplacement;
+    }
+    throw failure;
   }
 
   return result;
@@ -315,6 +388,8 @@ export function executeCustomStrategy(
 
 /**
  * Applies the configured masking strategy associated with a sensitive category.
+ * Always fails closed to the generic replacement (`[REDACTED]`) if masking throws or
+ * produces an empty or unredacted value.
  */
 export function applyCategoryMask(
   category: SensitiveCategory,
@@ -322,34 +397,75 @@ export function applyCategoryMask(
   options: ResolvedMaskoraOptions,
 ): unknown {
   const { maskingCharacter, strategies } = options;
+  const fallback = strategies.generic.replacement;
 
-  switch (category) {
-    case 'password':
-      return maskPassword(value, strategies.password.replacement);
-    case 'email':
-      return maskEmail(value, {
-        visibleLocalCharacters: strategies.email.visibleLocalCharacters,
-        maskingCharacter,
-        replacement: strategies.generic.replacement,
-      });
-    case 'phone':
-      return maskPhone(value, {
-        visibleLastDigits: strategies.phone.visibleLastDigits,
-        maskingCharacter,
-        replacement: strategies.generic.replacement,
-      });
-    case 'token':
-      return maskToken(value, strategies.token.replacement);
-    case 'creditCard':
-      return maskCreditCard(value, {
-        visibleLastDigits: strategies.creditCard.visibleLastDigits,
-        maskingCharacter,
-        replacement: strategies.generic.replacement,
-      });
-    case 'secret':
-    case 'apiCredential':
-    case 'paymentSecret':
-    case 'identity':
-      return maskGeneric(value, strategies.generic.replacement);
+  try {
+    let masked: string;
+
+    switch (category) {
+      case 'password':
+        masked = maskPassword(value, strategies.password.replacement);
+        break;
+      case 'email':
+        masked = maskEmail(value, {
+          visibleLocalCharacters: strategies.email.visibleLocalCharacters,
+          maskingCharacter,
+          replacement: fallback,
+        });
+        break;
+      case 'phone':
+        masked = maskPhone(value, {
+          visibleLastDigits: strategies.phone.visibleLastDigits,
+          maskingCharacter,
+          replacement: fallback,
+        });
+        break;
+      case 'token':
+        masked = maskToken(value, strategies.token.replacement);
+        break;
+      case 'creditCard':
+        masked = maskCreditCard(value, {
+          visibleLastDigits: strategies.creditCard.visibleLastDigits,
+          maskingCharacter,
+          replacement: fallback,
+        });
+        break;
+      case 'secret':
+      case 'apiCredential':
+      case 'paymentSecret':
+      case 'identity':
+        masked = maskGeneric(value, fallback);
+        break;
+    }
+
+    if (typeof masked !== 'string' || masked.trim().length === 0) {
+      reportMaskoraFailure(
+        options,
+        new MaskoraError('Maskora: category masking produced an invalid empty result.'),
+      );
+      return fallback;
+    }
+
+    if (
+      typeof value === 'string' &&
+      value.length > 0 &&
+      masked === value &&
+      value !== fallback &&
+      value !== DEFAULT_REDACTION_TEXT
+    ) {
+      reportMaskoraFailure(
+        options,
+        new MaskoraError('Maskora: category masking failed to transform sensitive value.'),
+      );
+      return fallback;
+    }
+
+    return masked;
+  } catch {
+    reportMaskoraFailure(
+      options,
+      new MaskoraError('Maskora: category masking failed; applied fail-closed fallback.'),
+    );
+    return fallback;
   }
 }

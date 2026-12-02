@@ -182,7 +182,7 @@ function maskTextKeyValue(
 
   const customStrategy = matchCustomStrategy(key, options.customStrategies);
   if (customStrategy !== null) {
-    return executeCustomStrategy(customStrategy, rawValue, options.strategies.generic.replacement);
+    return executeCustomStrategy(customStrategy, rawValue, options);
   }
 
   if (category === 'custom') {
@@ -362,7 +362,7 @@ export function maskTextWithOptions(
     return '';
   }
 
-  if (input.length > options.maxInputLength) {
+  if (input.length > options.limits.maxStringLength) {
     return options.strategies.generic.replacement;
   }
 
@@ -374,7 +374,9 @@ export function maskTextWithOptions(
   }
 
   let current =
-    options.customPatterns.length > 0 ? applyCustomPatterns(input, options.customPatterns) : input;
+    options.detectors.customPatterns && options.customPatterns.length > 0
+      ? applyCustomPatterns(input, options.customPatterns)
+      : input;
 
   if (!options.detectors.text) {
     return current;
