@@ -46,43 +46,83 @@ export function resolveIntegrationMaskora(options?: MaskoraIntegrationOptions): 
 }
 
 /**
+ * Masks a single logger argument cleanly without allocating an argument wrapper array.
+ */
+export function maskSingleLogArgument(arg: unknown, maskora: MaskoraInstance): unknown {
+  if (arg === null || arg === undefined) {
+    return arg;
+  }
+
+  const argType = typeof arg;
+  if (argType === 'string') {
+    return maskora.maskText(arg as string);
+  }
+
+  if (
+    argType === 'number' ||
+    argType === 'boolean' ||
+    argType === 'bigint' ||
+    argType === 'symbol'
+  ) {
+    return arg;
+  }
+
+  if (arg instanceof Error) {
+    return toSafeError(arg, maskora);
+  }
+
+  return maskora.mask(arg);
+}
+
+/**
+ * Invokes a logger method with masked arguments while avoiding extra array allocations
+ * on common 0, 1, and 2-argument log calls.
+ */
+export function invokeMaskedLogMethod(
+  method: (...args: unknown[]) => unknown,
+  thisArg: unknown,
+  args: readonly unknown[],
+  maskora: MaskoraInstance,
+): unknown {
+  try {
+    const len = args.length;
+    if (len === 0) {
+      return method.call(thisArg);
+    }
+    if (len === 1) {
+      return method.call(thisArg, maskSingleLogArgument(args[0], maskora));
+    }
+    if (len === 2) {
+      return method.call(
+        thisArg,
+        maskSingleLogArgument(args[0], maskora),
+        maskSingleLogArgument(args[1], maskora),
+      );
+    }
+    return method.apply(thisArg, maskLogArguments(args, maskora));
+  } catch (err) {
+    if (err instanceof MaskoraError) {
+      throw err;
+    }
+    throw new MaskoraError('Maskora: unable to safely mask log arguments.');
+  }
+}
+
+/**
  * Masks an array of logger arguments while preserving argument order, primitives,
  * structured objects, `Error` instances, and `null`/`undefined`.
  * Never mutates input arguments and never falls back to returning unmasked values.
  */
 export function maskLogArguments(args: readonly unknown[], maskora: MaskoraInstance): unknown[] {
   try {
-    const maskedArgs: unknown[] = new Array(args.length);
+    const len = args.length;
+    if (len === 0) {
+      return [];
+    }
 
-    for (let i = 0; i < args.length; i += 1) {
-      const arg = args[i];
-
-      if (arg === null || arg === undefined) {
-        maskedArgs[i] = arg;
-        continue;
-      }
-
-      if (typeof arg === 'string') {
-        maskedArgs[i] = maskora.maskText(arg);
-        continue;
-      }
-
-      if (arg instanceof Error) {
-        maskedArgs[i] = toSafeError(arg, maskora);
-        continue;
-      }
-
-      if (
-        typeof arg === 'number' ||
-        typeof arg === 'boolean' ||
-        typeof arg === 'bigint' ||
-        typeof arg === 'symbol'
-      ) {
-        maskedArgs[i] = arg;
-        continue;
-      }
-
-      maskedArgs[i] = maskora.mask(arg);
+    const maskedArgs: unknown[] = new Array<unknown>(len);
+    for (let i = 0; i < len; i += 1) {
+      maskedArgs[i] = maskSingleLogArgument(args[i], maskora);
     }
 
     return maskedArgs;

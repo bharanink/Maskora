@@ -5,7 +5,10 @@
  */
 
 import { MaskoraError } from '../../utils/safe-object';
-import { maskLogArguments, resolveIntegrationMaskora } from '../shared/mask-log-arguments';
+import {
+  invokeMaskedLogMethod,
+  resolveIntegrationMaskora,
+} from '../shared/mask-log-arguments';
 import {
   type MaskoraWinstonLeveledLogMethod,
   type MaskoraWinstonLogMethod,
@@ -61,16 +64,14 @@ export function createMaskoraWinston(
     method: (...args: unknown[]) => unknown,
   ): MaskoraWinstonLeveledLogMethod => {
     return (...args: unknown[]): MaskoraWinstonLogger => {
-      const maskedArgs = maskLogArguments(args, maskora);
-      Reflect.apply(method, logger, maskedArgs);
+      invokeMaskedLogMethod(method, logger, args, maskora);
       return wrappedLogger;
     };
   };
 
   const wrapLogMethod = (method: (...args: unknown[]) => unknown): MaskoraWinstonLogMethod => {
     return (...args: unknown[]): MaskoraWinstonLogger => {
-      const maskedArgs = maskLogArguments(args, maskora);
-      Reflect.apply(method, logger, maskedArgs);
+      invokeMaskedLogMethod(method, logger, args, maskora);
       return wrappedLogger;
     };
   };

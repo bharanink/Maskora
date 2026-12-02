@@ -4,7 +4,11 @@
  */
 
 import { MaskoraError } from '../../utils/safe-object';
-import { maskLogArguments, resolveIntegrationMaskora } from '../shared/mask-log-arguments';
+import {
+  invokeMaskedLogMethod,
+  maskSingleLogArgument,
+  resolveIntegrationMaskora,
+} from '../shared/mask-log-arguments';
 import {
   type ConsoleDirOptions,
   type ConsoleLike,
@@ -45,8 +49,7 @@ export function createMaskoraConsole(options: MaskoraConsoleOptions = {}): Masko
 
   const wrapArgsMethod = (method: (...args: unknown[]) => void) => {
     return (...args: unknown[]): void => {
-      const maskedArgs = maskLogArguments(args, maskora);
-      Reflect.apply(method, target, maskedArgs);
+      invokeMaskedLogMethod(method, target, args, maskora);
     };
   };
 
@@ -57,19 +60,18 @@ export function createMaskoraConsole(options: MaskoraConsoleOptions = {}): Masko
     error: wrapArgsMethod(target.error),
     debug: wrapArgsMethod(target.debug),
     trace(...args: unknown[]): void {
-      const maskedArgs = maskLogArguments(args, maskora);
-      if (typeof target.trace === 'function') {
-        Reflect.apply(target.trace, target, maskedArgs);
-      } else {
-        Reflect.apply(target.log, target, maskedArgs);
-      }
+      const traceFn =
+        typeof target.trace === 'function'
+          ? (target.trace as (...a: unknown[]) => void)
+          : target.log;
+      invokeMaskedLogMethod(traceFn, target, args, maskora);
     },
     dir(item?: unknown, dirOptions?: ConsoleDirOptions): void {
-      const maskedItems = maskLogArguments([item], maskora);
+      const maskedItem = maskSingleLogArgument(item, maskora);
       if (typeof target.dir === 'function') {
-        Reflect.apply(target.dir, target, [maskedItems[0], dirOptions]);
+        target.dir.call(target, maskedItem, dirOptions);
       } else {
-        Reflect.apply(target.log, target, [maskedItems[0]]);
+        target.log.call(target, maskedItem);
       }
     },
   });

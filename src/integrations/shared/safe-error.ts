@@ -5,11 +5,7 @@
  */
 
 import { type MaskoraInstance } from '../../core/mask';
-import {
-  MaskoraError,
-  defineSafeProperty,
-  getOwnEnumerableDataEntries,
-} from '../../utils/safe-object';
+import { MaskoraError, setSafePlainProperty } from '../../utils/safe-object';
 
 /**
  * Converts an `Error` into a new, sanitized `Error` instance using the given Maskora instance.
@@ -45,12 +41,21 @@ export function toSafeError(error: Error, maskora: MaskoraInstance): Error {
       });
     }
 
-    const entries = getOwnEnumerableDataEntries(masked);
-    for (const [key, value] of entries) {
-      if (key === 'name' || key === 'message' || key === 'stack' || key === 'cause') {
+    // `masked` is a freshly constructed plain `MaskedError` object with only safe own data properties
+    const maskedKeys = Object.keys(masked);
+    const safeRecord = safeError as unknown as Record<string, unknown>;
+    for (let i = 0; i < maskedKeys.length; i += 1) {
+      const key = maskedKeys[i];
+      if (
+        key === undefined ||
+        key === 'name' ||
+        key === 'message' ||
+        key === 'stack' ||
+        key === 'cause'
+      ) {
         continue;
       }
-      defineSafeProperty(safeError as unknown as Record<string, unknown>, key, value);
+      setSafePlainProperty(safeRecord, key, masked[key]);
     }
 
     return safeError;

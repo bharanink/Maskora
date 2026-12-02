@@ -4,7 +4,10 @@
  */
 
 import { MaskoraError } from '../../utils/safe-object';
-import { maskLogArguments, resolveIntegrationMaskora } from '../shared/mask-log-arguments';
+import {
+  invokeMaskedLogMethod,
+  resolveIntegrationMaskora,
+} from '../shared/mask-log-arguments';
 import {
   type MaskoraPinoLogMethod,
   type MaskoraPinoLogger,
@@ -50,8 +53,7 @@ export function createMaskoraPino(
 
   const wrapMethod = (method: (...args: unknown[]) => void): MaskoraPinoLogMethod => {
     return (...args: unknown[]): void => {
-      const maskedArgs = maskLogArguments(args, maskora);
-      Reflect.apply(method, logger, maskedArgs);
+      invokeMaskedLogMethod(method, logger, args, maskora);
     };
   };
 
