@@ -3,7 +3,7 @@
  */
 
 import { createMaskora, type MaskoraInstance } from '../../core/mask';
-import { MaskoraError } from '../../utils/safe-object';
+import { MaskoraError, MaskoraIntegrationError } from '../../utils/safe-object';
 import { toSafeError } from './safe-error';
 
 export interface MaskoraIntegrationOptions {
@@ -30,7 +30,9 @@ export function resolveIntegrationMaskora(options?: MaskoraIntegrationOptions): 
   }
 
   if (typeof rawOptions !== 'object' || rawOptions === null || Array.isArray(rawOptions)) {
-    throw new MaskoraError('Invalid integration options: expected a configuration object.');
+    throw new MaskoraIntegrationError(
+      'Invalid Maskora integration options: expected an options object (for example { maskora }).',
+    );
   }
 
   const candidate = rawOptions as { maskora?: unknown };
@@ -39,7 +41,9 @@ export function resolveIntegrationMaskora(options?: MaskoraIntegrationOptions): 
   }
 
   if (!isValidMaskoraInstance(candidate.maskora)) {
-    throw new MaskoraError('Invalid integration options: maskora must be a valid MaskoraInstance.');
+    throw new MaskoraIntegrationError(
+      'Invalid Maskora integration options: "maskora" must be an instance returned by createMaskora().',
+    );
   }
 
   return candidate.maskora;
@@ -104,7 +108,9 @@ export function invokeMaskedLogMethod(
     if (err instanceof MaskoraError) {
       throw err;
     }
-    throw new MaskoraError('Maskora: unable to safely mask log arguments.');
+    throw new MaskoraIntegrationError(
+      'Maskora integration error: unable to safely mask log arguments.',
+    );
   }
 }
 
@@ -130,6 +136,8 @@ export function maskLogArguments(args: readonly unknown[], maskora: MaskoraInsta
     if (err instanceof MaskoraError) {
       throw err;
     }
-    throw new MaskoraError('Maskora: unable to safely mask log arguments.');
+    throw new MaskoraIntegrationError(
+      'Maskora integration error: unable to safely mask log arguments.',
+    );
   }
 }

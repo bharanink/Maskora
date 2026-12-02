@@ -21,6 +21,7 @@ import { isUrlCandidate, maskUrlString } from '../detectors/url-detector';
 import { maskGeneric } from '../strategies/index';
 import {
   MaskoraError,
+  MaskoraMaskingError,
   getOwnEnumerableDataEntries,
   setSafePlainProperty,
 } from '../utils/safe-object';
@@ -306,7 +307,9 @@ function handleNodeInspectionError(
   rootSetter: (val: unknown) => void,
   options: ResolvedMaskoraOptions,
 ): void {
-  const sanitizedError = new MaskoraError('Unable to safely inspect object properties.');
+  const sanitizedError = new MaskoraMaskingError(
+    'Maskora masking error: unable to safely inspect object properties (possible throwing Proxy trap).',
+  );
   reportMaskoraFailure(options, sanitizedError);
   if (options.failureMode === 'redact') {
     assignToTarget(target, options.strategies.generic.replacement, rootSetter);
@@ -948,7 +951,9 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
     if (error instanceof MaskoraError) {
       throw error;
     }
-    const sanitized = new MaskoraError('Maskora failed to safely sanitize the provided value.');
+    const sanitized = new MaskoraMaskingError(
+      'Maskora masking error: failed to safely sanitize the provided value.',
+    );
     reportMaskoraFailure(options, sanitized);
     throw sanitized;
   }

@@ -1,12 +1,48 @@
 /**
- * Safe JavaScript object inspection and property definition helpers.
+ * Safe JavaScript object inspection, property definition, and error hierarchy helpers.
  * Designed to avoid invoking getters, mutating prototypes, or leaking sensitive values in errors.
  */
 
+/**
+ * Base error thrown by Maskora for configuration, masking, or integration failures.
+ * Never includes raw sensitive values or caller secrets in error messages.
+ */
 export class MaskoraError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'MaskoraError';
+  }
+}
+
+/**
+ * Thrown when `createMaskora()`, `mask()`, or integration options receive an invalid configuration.
+ */
+export class MaskoraConfigurationError extends MaskoraError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MaskoraConfigurationError';
+  }
+}
+
+/**
+ * Thrown when Maskora fails to safely inspect or mask a runtime value (such as a hostile `Proxy`
+ * or failing custom strategy under `failureMode: "throw"`).
+ */
+export class MaskoraMaskingError extends MaskoraError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MaskoraMaskingError';
+  }
+}
+
+/**
+ * Thrown when a logger or HTTP framework integration receives invalid inputs/targets or fails
+ * safely during request/log argument sanitization.
+ */
+export class MaskoraIntegrationError extends MaskoraError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MaskoraIntegrationError';
   }
 }
 
@@ -28,7 +64,9 @@ export function getOwnEnumerableDataEntries(obj: object): [string, unknown][] {
 
     return entries;
   } catch {
-    throw new MaskoraError('Unable to safely inspect object properties.');
+    throw new MaskoraMaskingError(
+      'Maskora masking error: unable to safely inspect object properties (possible throwing Proxy trap).',
+    );
   }
 }
 
@@ -43,7 +81,7 @@ export function getOwnDataProperty(obj: object, key: string): unknown {
     }
     return undefined;
   } catch {
-    throw new MaskoraError('Unable to safely read object property.');
+    throw new MaskoraMaskingError('Maskora masking error: unable to safely read object property.');
   }
 }
 

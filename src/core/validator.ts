@@ -6,7 +6,7 @@
  */
 
 import { normalizeKey, tokenizeKey } from '../utils/normalize-key';
-import { MaskoraError } from '../utils/safe-object';
+import { MaskoraConfigurationError } from '../utils/safe-object';
 import {
   DEFAULT_DETECTOR_SETTINGS,
   DEFAULT_LIMITS,
@@ -87,8 +87,8 @@ const DEFAULT_RESOLVED_STRATEGIES: ResolvedStrategySettings = Object.freeze({
 function assertSafeConfigKeyName(key: string, sectionName: string): void {
   const trimmed = key.trim();
   if (DANGEROUS_CONFIG_KEYS.has(trimmed) || DANGEROUS_CONFIG_KEYS.has(normalizeKey(trimmed))) {
-    throw new MaskoraError(
-      `Invalid configuration: reserved prototype key is not permitted in ${sectionName}.`,
+    throw new MaskoraConfigurationError(
+      `Invalid Maskora configuration: reserved prototype key is not permitted in "${sectionName}".`,
     );
   }
 }
@@ -107,7 +107,9 @@ function readConfigEntries(
   allowedKeys?: ReadonlySet<string>,
 ): Map<string, unknown> {
   if (!isPlainConfigObject(obj)) {
-    throw new MaskoraError(`Invalid configuration: ${sectionName} must be a plain object.`);
+    throw new MaskoraConfigurationError(
+      `Invalid Maskora configuration: "${sectionName}" must be a plain object.`,
+    );
   }
 
   const keys = Object.keys(obj);
@@ -115,13 +117,15 @@ function readConfigEntries(
 
   for (const key of keys) {
     if (allowedKeys && !allowedKeys.has(key)) {
-      throw new MaskoraError(`Invalid configuration: unknown option "${key}" in ${sectionName}.`);
+      throw new MaskoraConfigurationError(
+        `Invalid Maskora configuration: unknown option "${key}" in "${sectionName}". Check option spelling against MaskoraOptions.`,
+      );
     }
 
     const descriptor = Object.getOwnPropertyDescriptor(obj, key);
     if (!descriptor || !('value' in descriptor)) {
-      throw new MaskoraError(
-        `Invalid configuration: option "${key}" in ${sectionName} must be a data property.`,
+      throw new MaskoraConfigurationError(
+        `Invalid Maskora configuration: option "${key}" in "${sectionName}" must be a plain data property (getters are not allowed).`,
       );
     }
 
@@ -133,44 +137,50 @@ function readConfigEntries(
 
 function validateNonEmptyString(value: unknown, fieldName: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new MaskoraError(`Invalid configuration: ${fieldName} must be a non-empty string.`);
+    throw new MaskoraConfigurationError(
+      `Invalid Maskora configuration: "${fieldName}" must be a non-empty string (for example "[REDACTED]").`,
+    );
   }
   return value;
 }
 
 function validateNonNegativeInteger(value: unknown, fieldName: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
-    throw new MaskoraError(`Invalid configuration: ${fieldName} must be a non-negative integer.`);
+    throw new MaskoraConfigurationError(
+      `Invalid Maskora configuration: "${fieldName}" must be a non-negative integer (>= 0).`,
+    );
   }
   return value;
 }
 
 function validatePositiveInteger(value: unknown, fieldName: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    throw new MaskoraError(`Invalid configuration: ${fieldName} must be a positive integer.`);
+    throw new MaskoraConfigurationError(
+      `Invalid Maskora configuration: "${fieldName}" must be a positive integer (>= 1).`,
+    );
   }
   return value;
 }
 
 function validateMaskingCharacter(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0) {
-    throw new MaskoraError(
-      'Invalid configuration: maskingCharacter must be a single non-empty character.',
+    throw new MaskoraConfigurationError(
+      'Invalid Maskora configuration: "maskingCharacter" must be a single non-empty visible character (for example "*").',
     );
   }
 
   const codePoints = Array.from(value);
   if (codePoints.length !== 1) {
-    throw new MaskoraError(
-      'Invalid configuration: maskingCharacter must be exactly one character.',
+    throw new MaskoraConfigurationError(
+      'Invalid Maskora configuration: "maskingCharacter" must be exactly one character (for example "*").',
     );
   }
 
   const char = codePoints[0] ?? '';
   const codePoint = char.codePointAt(0) ?? 0;
   if (/\s/.test(char) || codePoint < 0x20 || codePoint === 0x7f) {
-    throw new MaskoraError(
-      'Invalid configuration: maskingCharacter must be a visible non-whitespace character.',
+    throw new MaskoraConfigurationError(
+      'Invalid Maskora configuration: "maskingCharacter" must be a visible non-whitespace character.',
     );
   }
 
@@ -179,15 +189,17 @@ function validateMaskingCharacter(value: unknown): string {
 
 function validateSensitiveKeys(value: unknown): ReadonlySet<string> {
   if (!Array.isArray(value)) {
-    throw new MaskoraError('Invalid configuration: sensitiveKeys must be an array of strings.');
+    throw new MaskoraConfigurationError(
+      'Invalid Maskora configuration: "sensitiveKeys" must be an array of field-name strings (e.g. ["employeeId"]).',
+    );
   }
 
   const normalizedSet = new Set<string>();
   for (let i = 0; i < value.length; i += 1) {
     const item: unknown = value[i];
     if (typeof item !== 'string' || tokenizeKey(item).length === 0) {
-      throw new MaskoraError(
-        `Invalid configuration: sensitiveKeys[${String(i)}] must be a valid non-empty field name.`,
+      throw new MaskoraConfigurationError(
+        `Invalid Maskora configuration: "sensitiveKeys[${String(i)}]" must be a non-empty alphanumeric field name.`,
       );
     }
     assertSafeConfigKeyName(item, 'sensitiveKeys');
@@ -234,8 +246,8 @@ function validateLimits(
   const limitsMaxDepth = entries.get('maxDepth');
   if (limitsMaxDepth !== undefined) {
     if (legacyMaxDepth !== undefined) {
-      throw new MaskoraError(
-        'Invalid configuration: specify either "maxDepth" or "limits.maxDepth", not both.',
+      throw new MaskoraConfigurationError(
+        'Invalid Maskora configuration: specify either "maxDepth" or "limits.maxDepth", not both.',
       );
     }
     resolved.maxDepth = validatePositiveInteger(limitsMaxDepth, 'limits.maxDepth');
@@ -249,8 +261,8 @@ function validateLimits(
   const limitsMaxStringLength = entries.get('maxStringLength');
   if (limitsMaxStringLength !== undefined) {
     if (legacyMaxInputLength !== undefined) {
-      throw new MaskoraError(
-        'Invalid configuration: specify either "maxInputLength" or "limits.maxStringLength", not both.',
+      throw new MaskoraConfigurationError(
+        'Invalid Maskora configuration: specify either "maxInputLength" or "limits.maxStringLength", not both.',
       );
     }
     resolved.maxStringLength = validatePositiveInteger(
@@ -275,7 +287,9 @@ function validateFailureMode(value: unknown): FailureMode {
     return 'throw';
   }
   if (value !== 'throw' && value !== 'redact') {
-    throw new MaskoraError('Invalid configuration: failureMode must be "throw" or "redact".');
+    throw new MaskoraConfigurationError(
+      'Invalid Maskora configuration: "failureMode" must be either "throw" or "redact".',
+    );
   }
   return value;
 }
@@ -285,7 +299,9 @@ function validateErrorHandler(value: unknown): MaskoraErrorHandler | undefined {
     return undefined;
   }
   if (typeof value !== 'function') {
-    throw new MaskoraError('Invalid configuration: onError must be a function.');
+    throw new MaskoraConfigurationError(
+      'Invalid Maskora configuration: "onError" must be a function receiving a sanitized error.',
+    );
   }
   return value as MaskoraErrorHandler;
 }
@@ -314,7 +330,9 @@ function validateDetectors(value: unknown): ResolvedDetectorSettings {
       continue;
     }
     if (typeof entryValue !== 'boolean') {
-      throw new MaskoraError(`Invalid configuration: detectors.${key} must be a boolean.`);
+      throw new MaskoraConfigurationError(
+        `Invalid Maskora configuration: "detectors.${key}" must be a boolean (true or false).`,
+      );
     }
     resolved[key as keyof ResolvedDetectorSettings] = entryValue;
   }
@@ -427,7 +445,9 @@ function validateCustomPatterns(
   }
 
   if (!Array.isArray(value)) {
-    throw new MaskoraError('Invalid configuration: customPatterns must be an array.');
+    throw new MaskoraConfigurationError(
+      'Invalid Maskora configuration: "customPatterns" must be an array of { name, pattern, replacement? } objects.',
+    );
   }
 
   const compiled: CompiledCustomPattern[] = [];
@@ -442,7 +462,9 @@ function validateCustomPatterns(
     const pattern = entries.get('pattern');
 
     if (!(pattern instanceof RegExp)) {
-      throw new MaskoraError(`Invalid configuration: ${sectionName}.pattern must be a RegExp.`);
+      throw new MaskoraConfigurationError(
+        `Invalid Maskora configuration: "${sectionName}.pattern" must be a RegExp instance (for example /EMP-\\d{5}/g).`,
+      );
     }
 
     const rawReplacement = entries.get('replacement');
@@ -474,23 +496,23 @@ function validateCustomStrategies(value: unknown): ReadonlyMap<string, CustomMas
 
   for (const [key, strategyFn] of entries) {
     if (tokenizeKey(key).length === 0) {
-      throw new MaskoraError(
-        'Invalid configuration: customStrategies keys must be valid non-empty field names.',
+      throw new MaskoraConfigurationError(
+        'Invalid Maskora configuration: "customStrategies" keys must be non-empty field names.',
       );
     }
 
     assertSafeConfigKeyName(key, 'customStrategies');
 
     if (typeof strategyFn !== 'function') {
-      throw new MaskoraError(
-        `Invalid configuration: customStrategies["${key}"] must be a function.`,
+      throw new MaskoraConfigurationError(
+        `Invalid Maskora configuration: "customStrategies['${key}']" must be a function returning a masked string.`,
       );
     }
 
     const normalized = normalizeKey(key);
     if (resolved.has(normalized)) {
-      throw new MaskoraError(
-        `Invalid configuration: duplicate normalized key "${normalized}" in customStrategies.`,
+      throw new MaskoraConfigurationError(
+        `Invalid Maskora configuration: duplicate normalized key "${normalized}" in "customStrategies".`,
       );
     }
 
@@ -506,7 +528,9 @@ function validateCustomStrategies(value: unknown): ReadonlyMap<string, CustomMas
  */
 export function validateAndResolveOptions(options: MaskoraOptions = {}): ResolvedMaskoraOptions {
   if (!isPlainConfigObject(options)) {
-    throw new MaskoraError('Invalid configuration: options must be a plain object.');
+    throw new MaskoraConfigurationError(
+      'Invalid Maskora configuration: "options" must be a plain object (or omitted for defaults).',
+    );
   }
 
   const keys = Object.keys(options);

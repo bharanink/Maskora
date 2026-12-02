@@ -4,7 +4,7 @@
  * without mutating the original Winston logger or global Winston configuration.
  */
 
-import { MaskoraError } from '../../utils/safe-object';
+import { MaskoraIntegrationError } from '../../utils/safe-object';
 import { invokeMaskedLogMethod, resolveIntegrationMaskora } from '../shared/mask-log-arguments';
 import {
   type MaskoraWinstonLeveledLogMethod,
@@ -30,14 +30,16 @@ const OPTIONAL_WINSTON_LEVEL_METHODS = ['http', 'verbose', 'silly'] as const;
 
 function assertValidWinstonLogger(logger: unknown): asserts logger is WinstonLikeLogger {
   if (typeof logger !== 'object' || logger === null) {
-    throw new MaskoraError('Invalid Winston logger: expected a logger object.');
+    throw new MaskoraIntegrationError(
+      'Invalid Winston integration target: expected a Winston logger instance.',
+    );
   }
 
   const candidate = logger as Record<string, unknown>;
   for (const methodName of REQUIRED_WINSTON_METHODS) {
     if (typeof candidate[methodName] !== 'function') {
-      throw new MaskoraError(
-        `Invalid Winston logger: missing required "${methodName}" logging method.`,
+      throw new MaskoraIntegrationError(
+        `Invalid Winston integration target: missing required "${methodName}" logging method.`,
       );
     }
   }
@@ -46,6 +48,15 @@ function assertValidWinstonLogger(logger: unknown): asserts logger is WinstonLik
 /**
  * Wraps an existing Winston logger so all messages, metadata, Errors, and child logger
  * defaults are masked before forwarding to the underlying logger.
+ *
+ * @example
+ * ```ts
+ * import winston from 'winston';
+ * import { createMaskoraWinston } from 'maskora/winston';
+ *
+ * const safeLogger = createMaskoraWinston(winston.createLogger());
+ * safeLogger.info('Login event', { password: 'secret' });
+ * ```
  */
 export function createMaskoraWinston(
   logger: WinstonLikeLogger,
@@ -80,7 +91,9 @@ export function createMaskoraWinston(
   wrapped.log = wrapLogMethod(logger.log as (...args: unknown[]) => unknown);
   wrapped.child = (defaultMeta: Record<string, unknown>): MaskoraWinstonLogger => {
     if (typeof logger.child !== 'function') {
-      throw new MaskoraError('Underlying Winston logger does not support child().');
+      throw new MaskoraIntegrationError(
+        'Winston integration error: underlying Winston logger does not support child().',
+      );
     }
     const maskedMeta = maskora.mask(defaultMeta);
     const rawChild = Reflect.apply(logger.child, logger, [maskedMeta]);

@@ -3,7 +3,7 @@
  * Never modifies or patches the global `console` object.
  */
 
-import { MaskoraError } from '../../utils/safe-object';
+import { MaskoraIntegrationError } from '../../utils/safe-object';
 import {
   invokeMaskedLogMethod,
   maskSingleLogArgument,
@@ -27,13 +27,17 @@ const REQUIRED_CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug'] as co
 
 function assertValidConsoleTarget(target: unknown): asserts target is ConsoleLike {
   if (typeof target !== 'object' || target === null) {
-    throw new MaskoraError('Invalid console target: expected a console-like object.');
+    throw new MaskoraIntegrationError(
+      'Invalid Console integration target: expected a console-like object.',
+    );
   }
 
   const candidate = target as Record<string, unknown>;
   for (const methodName of REQUIRED_CONSOLE_METHODS) {
     if (typeof candidate[methodName] !== 'function') {
-      throw new MaskoraError(`Invalid console target: missing required "${methodName}" method.`);
+      throw new MaskoraIntegrationError(
+        `Invalid Console integration target: missing required "${methodName}" method.`,
+      );
     }
   }
 }
@@ -41,6 +45,14 @@ function assertValidConsoleTarget(target: unknown): asserts target is ConsoleLik
 /**
  * Creates an opt-in safe console wrapper that masks arguments before forwarding to `target`
  * (defaults to `globalThis.console`). Does not modify `globalThis.console`.
+ *
+ * @example
+ * ```ts
+ * import { createMaskoraConsole } from 'maskora/console';
+ *
+ * const safeConsole = createMaskoraConsole();
+ * safeConsole.log('User:', { email: 'john@gmail.com', password: 'secret' });
+ * ```
  */
 export function createMaskoraConsole(options: MaskoraConsoleOptions = {}): MaskoraConsole {
   const maskora = resolveIntegrationMaskora(options);

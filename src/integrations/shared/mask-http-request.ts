@@ -3,7 +3,7 @@
  */
 
 import { type MaskoraInstance } from '../../core/mask';
-import { MaskoraError } from '../../utils/safe-object';
+import { MaskoraError, MaskoraIntegrationError } from '../../utils/safe-object';
 import { resolveIntegrationMaskora, type MaskoraIntegrationOptions } from './mask-log-arguments';
 
 export interface MaskedHttpRequest {
@@ -47,7 +47,9 @@ export function resolveHttpIntegrationOptions(
   const rawOptions = options as { replaceRequest?: unknown } | undefined;
   const rawReplace = rawOptions?.replaceRequest;
   if (rawReplace !== undefined && typeof rawReplace !== 'boolean') {
-    throw new MaskoraError('Invalid integration options: replaceRequest must be a boolean.');
+    throw new MaskoraIntegrationError(
+      'Invalid Maskora HTTP integration options: "replaceRequest" must be a boolean.',
+    );
   }
 
   return Object.freeze({
@@ -150,7 +152,9 @@ export function createMaskedRequestData(
           if (err instanceof MaskoraError) {
             throw err;
           }
-          throw new MaskoraError('Maskora: unable to safely mask HTTP request parameters.');
+          throw new MaskoraIntegrationError(
+            'Maskora HTTP integration error: unable to safely mask HTTP request parameters.',
+          );
         }
       },
     });
@@ -160,7 +164,9 @@ export function createMaskedRequestData(
     if (err instanceof MaskoraError) {
       throw err;
     }
-    throw new MaskoraError('Maskora: unable to safely mask HTTP request data.');
+    throw new MaskoraIntegrationError(
+      'Maskora HTTP integration error: unable to safely mask HTTP request data.',
+    );
   }
 }
 

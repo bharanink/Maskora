@@ -13,7 +13,7 @@ import {
 } from '../strategies/index';
 import { normalizeKey, tokenizeKey } from '../utils/normalize-key';
 import {
-  MaskoraError,
+  MaskoraMaskingError,
   defineSafeProperty,
   getOwnEnumerableDataEntries,
 } from '../utils/safe-object';
@@ -216,7 +216,10 @@ const NON_SENSITIVE_SUFFIX_TOKENS: ReadonlySet<string> = new Set([
  * Safely invokes the configured `onError` callback with a sanitized `MaskoraError`.
  * Never throws from the error handler and never exposes raw input values.
  */
-export function reportMaskoraFailure(options: ResolvedMaskoraOptions, error: MaskoraError): void {
+export function reportMaskoraFailure(
+  options: ResolvedMaskoraOptions,
+  error: MaskoraMaskingError,
+): void {
   if (!options.onError) {
     return;
   }
@@ -509,7 +512,9 @@ export function executeCustomStrategy(
   try {
     result = strategy(safeArg);
   } catch {
-    const failure = new MaskoraError('Maskora: custom masking strategy execution failed.');
+    const failure = new MaskoraMaskingError(
+      'Maskora masking error: custom masking strategy threw during execution.',
+    );
     reportMaskoraFailure(options, failure);
     if (options.failureMode === 'redact') {
       return fallbackReplacement;
@@ -518,8 +523,8 @@ export function executeCustomStrategy(
   }
 
   if (typeof result !== 'string' || result.trim().length === 0) {
-    const failure = new MaskoraError(
-      'Maskora: custom masking strategy must return a non-empty string.',
+    const failure = new MaskoraMaskingError(
+      'Maskora masking error: custom masking strategy must return a non-empty string.',
     );
     reportMaskoraFailure(options, failure);
     if (options.failureMode === 'redact') {
@@ -535,8 +540,8 @@ export function executeCustomStrategy(
     value !== fallbackReplacement &&
     value !== DEFAULT_REDACTION_TEXT
   ) {
-    const failure = new MaskoraError(
-      'Maskora: custom masking strategy must not return the original sensitive value.',
+    const failure = new MaskoraMaskingError(
+      'Maskora masking error: custom masking strategy must not return the original sensitive value.',
     );
     reportMaskoraFailure(options, failure);
     if (options.failureMode === 'redact') {
@@ -603,7 +608,9 @@ export function applyCategoryMask(
     if (typeof masked !== 'string' || masked.trim().length === 0) {
       reportMaskoraFailure(
         options,
-        new MaskoraError('Maskora: category masking produced an invalid empty result.'),
+        new MaskoraMaskingError(
+          'Maskora masking error: category masking produced an invalid empty result.',
+        ),
       );
       return fallback;
     }
@@ -617,7 +624,9 @@ export function applyCategoryMask(
     ) {
       reportMaskoraFailure(
         options,
-        new MaskoraError('Maskora: category masking failed to transform sensitive value.'),
+        new MaskoraMaskingError(
+          'Maskora masking error: category masking failed to transform sensitive value.',
+        ),
       );
       return fallback;
     }
@@ -626,7 +635,9 @@ export function applyCategoryMask(
   } catch {
     reportMaskoraFailure(
       options,
-      new MaskoraError('Maskora: category masking failed; applied fail-closed fallback.'),
+      new MaskoraMaskingError(
+        'Maskora masking error: category masking failed; applied fail-closed fallback.',
+      ),
     );
     return fallback;
   }

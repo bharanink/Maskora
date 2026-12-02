@@ -1,4 +1,4 @@
-import { MaskoraError } from '../../utils/safe-object';
+import { MaskoraError, MaskoraIntegrationError } from '../../utils/safe-object';
 import {
   applyReplacedRequestData,
   createMaskedRequestData,
@@ -15,6 +15,16 @@ import {
 /**
  * Creates an Express middleware that attaches sanitized request data to `req.maskora`
  * (`body`, `headers`, `query`, `params`) without mutating the original request by default.
+ *
+ * @example
+ * ```ts
+ * import express from 'express';
+ * import { maskoraExpress } from 'maskora/express';
+ *
+ * const app = express();
+ * app.use(express.json());
+ * app.use(maskoraExpress());
+ * ```
  */
 export function maskoraExpress(options?: MaskoraExpressOptions): ExpressMiddleware {
   const resolved = resolveHttpIntegrationOptions(options);
@@ -44,7 +54,9 @@ export function maskoraExpress(options?: MaskoraExpressOptions): ExpressMiddlewa
         next(err);
         return;
       }
-      next(new MaskoraError('Maskora: unable to safely mask Express request.'));
+      next(
+        new MaskoraIntegrationError('Maskora Express integration error: unable to mask request.'),
+      );
     }
   };
 }

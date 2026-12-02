@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { map, type Observable } from 'rxjs';
 import { createMaskora } from '../../core/mask';
-import { MaskoraError } from '../../utils/safe-object';
+import { MaskoraError, MaskoraIntegrationError } from '../../utils/safe-object';
 import { applyReplacedRequestData, createMaskedRequestData } from '../shared/mask-http-request';
 import { resolveIntegrationMaskora } from '../shared/mask-log-arguments';
 import {
@@ -42,31 +42,39 @@ export function resolveNestModuleOptions(
   }
 
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    throw new MaskoraError('Invalid MaskoraModule options: expected a configuration object.');
+    throw new MaskoraIntegrationError(
+      'Invalid MaskoraModule options: expected a configuration object.',
+    );
   }
 
   for (const key of Object.keys(input)) {
     if (!ALLOWED_NEST_OPTION_KEYS.has(key)) {
-      throw new MaskoraError(`Invalid MaskoraModule options: unknown option "${key}".`);
+      throw new MaskoraIntegrationError(
+        `Invalid MaskoraModule options: unknown option "${key}". Allowed: maskora, options, maskResponse, replaceRequest, global.`,
+      );
     }
   }
 
   const candidate = input as MaskoraNestModuleOptions;
 
   if (candidate.maskResponse !== undefined && typeof candidate.maskResponse !== 'boolean') {
-    throw new MaskoraError('Invalid MaskoraModule options: maskResponse must be a boolean.');
+    throw new MaskoraIntegrationError(
+      'Invalid MaskoraModule options: "maskResponse" must be a boolean.',
+    );
   }
 
   if (candidate.replaceRequest !== undefined && typeof candidate.replaceRequest !== 'boolean') {
-    throw new MaskoraError('Invalid MaskoraModule options: replaceRequest must be a boolean.');
+    throw new MaskoraIntegrationError(
+      'Invalid MaskoraModule options: "replaceRequest" must be a boolean.',
+    );
   }
 
   if (candidate.global !== undefined && typeof candidate.global !== 'boolean') {
-    throw new MaskoraError('Invalid MaskoraModule options: global must be a boolean.');
+    throw new MaskoraIntegrationError('Invalid MaskoraModule options: "global" must be a boolean.');
   }
 
   if (candidate.maskora !== undefined && candidate.options !== undefined) {
-    throw new MaskoraError(
+    throw new MaskoraIntegrationError(
       'Invalid MaskoraModule options: provide either "maskora" or "options", not both.',
     );
   }
@@ -126,7 +134,9 @@ export class MaskoraInterceptor implements NestInterceptor {
           if (err instanceof MaskoraError) {
             throw err;
           }
-          throw new MaskoraError('Maskora: unable to safely mask NestJS response data.');
+          throw new MaskoraIntegrationError(
+            'Maskora NestJS integration error: unable to safely mask response data.',
+          );
         }
       }),
     );

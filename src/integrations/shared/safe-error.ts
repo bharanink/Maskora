@@ -5,7 +5,11 @@
  */
 
 import { type MaskoraInstance } from '../../core/mask';
-import { MaskoraError, setSafePlainProperty } from '../../utils/safe-object';
+import {
+  MaskoraError,
+  MaskoraIntegrationError,
+  setSafePlainProperty,
+} from '../../utils/safe-object';
 
 /**
  * Converts an `Error` into a new, sanitized `Error` instance using the given Maskora instance.
@@ -56,6 +60,8 @@ export function toSafeError(error: Error, maskora: MaskoraInstance): Error {
     if (err instanceof MaskoraError) {
       throw err;
     }
-    throw new MaskoraError('Maskora: unable to safely sanitize error object.');
+    throw new MaskoraIntegrationError(
+      'Maskora integration error: unable to safely sanitize error object.',
+    );
   }
 }

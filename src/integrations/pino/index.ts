@@ -3,7 +3,7 @@
  * Wraps Pino logging methods and child loggers without modifying the original logger.
  */
 
-import { MaskoraError } from '../../utils/safe-object';
+import { MaskoraIntegrationError } from '../../utils/safe-object';
 import { invokeMaskedLogMethod, resolveIntegrationMaskora } from '../shared/mask-log-arguments';
 import {
   type MaskoraPinoLogMethod,
@@ -24,14 +24,16 @@ const REQUIRED_PINO_METHODS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal
 
 function assertValidPinoLogger(logger: unknown): asserts logger is PinoLikeLogger {
   if (typeof logger !== 'object' || logger === null) {
-    throw new MaskoraError('Invalid Pino logger: expected a logger object.');
+    throw new MaskoraIntegrationError(
+      'Invalid Pino integration target: expected a Pino logger instance.',
+    );
   }
 
   const candidate = logger as Record<string, unknown>;
   for (const methodName of REQUIRED_PINO_METHODS) {
     if (typeof candidate[methodName] !== 'function') {
-      throw new MaskoraError(
-        `Invalid Pino logger: missing required "${methodName}" logging method.`,
+      throw new MaskoraIntegrationError(
+        `Invalid Pino integration target: missing required "${methodName}" logging method.`,
       );
     }
   }
@@ -40,6 +42,15 @@ function assertValidPinoLogger(logger: unknown): asserts logger is PinoLikeLogge
 /**
  * Wraps an existing Pino logger so all logged objects, messages, format arguments,
  * errors, and child bindings are masked before forwarding to the underlying logger.
+ *
+ * @example
+ * ```ts
+ * import pino from 'pino';
+ * import { createMaskoraPino } from 'maskora/pino';
+ *
+ * const safeLogger = createMaskoraPino(pino());
+ * safeLogger.info({ password: 'secret' }, 'User login');
+ * ```
  */
 export function createMaskoraPino(
   logger: PinoLikeLogger,
@@ -66,7 +77,9 @@ export function createMaskoraPino(
       childOptions?: Record<string, unknown>,
     ): MaskoraPinoLogger {
       if (typeof logger.child !== 'function') {
-        throw new MaskoraError('Underlying Pino logger does not support child().');
+        throw new MaskoraIntegrationError(
+          'Pino integration error: underlying Pino logger does not support child().',
+        );
       }
 
       const maskedBindings = maskora.mask(bindings);

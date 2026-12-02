@@ -5,7 +5,10 @@
 export { extractDigits, isValidLuhn } from './luhn';
 export { normalizeKey, tokenizeKey } from './normalize-key';
 export {
+  MaskoraConfigurationError,
   MaskoraError,
+  MaskoraIntegrationError,
+  MaskoraMaskingError,
   defineSafeProperty,
   getOwnDataProperty,
   getOwnEnumerableDataEntries,

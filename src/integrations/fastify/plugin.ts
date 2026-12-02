@@ -1,4 +1,4 @@
-import { MaskoraError } from '../../utils/safe-object';
+import { MaskoraError, MaskoraIntegrationError } from '../../utils/safe-object';
 import {
   applyReplacedRequestData,
   createMaskedRequestData,
@@ -14,6 +14,15 @@ import {
  * Fastify plugin that decorates requests with `request.maskora` (`body`, `headers`,
  * `query`, `params`) in the `preHandler` lifecycle hook without mutating original
  * request data by default.
+ *
+ * @example
+ * ```ts
+ * import Fastify from 'fastify';
+ * import { maskoraFastify } from 'maskora/fastify';
+ *
+ * const app = Fastify();
+ * await app.register(maskoraFastify);
+ * ```
  */
 export const maskoraFastify: MaskoraFastifyPlugin = function maskoraFastifyPlugin(
   instance,
@@ -44,7 +53,11 @@ export const maskoraFastify: MaskoraFastifyPlugin = function maskoraFastifyPlugi
             done(err);
             return;
           }
-          done(new MaskoraError('Maskora: unable to safely mask Fastify request.'));
+          done(
+            new MaskoraIntegrationError(
+              'Maskora Fastify integration error: unable to mask request.',
+            ),
+          );
         }
       },
     );
@@ -52,7 +65,11 @@ export const maskoraFastify: MaskoraFastifyPlugin = function maskoraFastifyPlugi
     return Promise.resolve();
   } catch (err) {
     return Promise.reject(
-      err instanceof Error ? err : new MaskoraError('Maskora: invalid Fastify plugin options.'),
+      err instanceof Error
+        ? err
+        : new MaskoraIntegrationError(
+            'Invalid Maskora Fastify plugin options: expected an options object.',
+          ),
     );
   }
 };
