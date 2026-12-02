@@ -1,0 +1,408 @@
+/**
+ * Dedicated configuration validation and normalization module for Maskora.
+ * Policy: unknown configuration properties are strictly rejected with a `MaskoraError`
+ * whose message never exposes sensitive data or user-supplied secret values.
+ */
+
+import { normalizeKey, tokenizeKey } from '../utils/normalize-key';
+import { MaskoraError } from '../utils/safe-object';
+import {
+  DEFAULT_DETECTOR_SETTINGS,
+  DEFAULT_MASKING_CHARACTER,
+  DEFAULT_MAX_DEPTH,
+  DEFAULT_REDACTION_TEXT,
+  type CompiledCustomPattern,
+  type CustomMaskingStrategy,
+  type MaskoraOptions,
+  type ResolvedDetectorSettings,
+  type ResolvedMaskoraOptions,
+  type ResolvedStrategySettings,
+} from './config';
+
+const TOP_LEVEL_KEYS = new Set([
+  'sensitiveKeys',
+  'maskingCharacter',
+  'replacement',
+  'maxDepth',
+  'detectors',
+  'strategies',
+  'customPatterns',
+  'customStrategies',
+]);
+
+const DETECTOR_KEYS = new Set(['email', 'phone', 'jwt', 'creditCard']);
+const STRATEGY_CATEGORY_KEYS = new Set([
+  'password',
+  'token',
+  'email',
+  'phone',
+  'creditCard',
+  'generic',
+]);
+const REPLACEMENT_ONLY_KEYS = new Set(['replacement']);
+const EMAIL_STRATEGY_KEYS = new Set(['visibleLocalCharacters']);
+const DIGIT_STRATEGY_KEYS = new Set(['visibleLastDigits']);
+const CUSTOM_PATTERN_KEYS = new Set(['name', 'pattern', 'replacement']);
+
+function isPlainConfigObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function readConfigEntries(
+  obj: unknown,
+  sectionName: string,
+  allowedKeys?: ReadonlySet<string>,
+): Map<string, unknown> {
+  if (!isPlainConfigObject(obj)) {
+    throw new MaskoraError(`Invalid configuration: ${sectionName} must be a plain object.`);
+  }
+
+  const keys = Object.keys(obj);
+  const result = new Map<string, unknown>();
+
+  for (const key of keys) {
+    if (allowedKeys && !allowedKeys.has(key)) {
+      throw new MaskoraError(`Invalid configuration: unknown option "${key}" in ${sectionName}.`);
+    }
+
+    const descriptor = Object.getOwnPropertyDescriptor(obj, key);
+    if (!descriptor || !('value' in descriptor)) {
+      throw new MaskoraError(
+        `Invalid configuration: option "${key}" in ${sectionName} must be a data property.`,
+      );
+    }
+
+    result.set(key, descriptor.value);
+  }
+
+  return result;
+}
+
+function validateNonEmptyString(value: unknown, fieldName: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new MaskoraError(`Invalid configuration: ${fieldName} must be a non-empty string.`);
+  }
+  return value;
+}
+
+function validateNonNegativeInteger(value: unknown, fieldName: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new MaskoraError(`Invalid configuration: ${fieldName} must be a non-negative integer.`);
+  }
+  return value;
+}
+
+function validatePositiveInteger(value: unknown, fieldName: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw new MaskoraError(`Invalid configuration: ${fieldName} must be a positive integer.`);
+  }
+  return value;
+}
+
+function validateMaskingCharacter(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new MaskoraError(
+      'Invalid configuration: maskingCharacter must be a single non-empty character.',
+    );
+  }
+
+  const codePoints = Array.from(value);
+  if (codePoints.length !== 1) {
+    throw new MaskoraError(
+      'Invalid configuration: maskingCharacter must be exactly one character.',
+    );
+  }
+
+  const char = codePoints[0] ?? '';
+  const codePoint = char.codePointAt(0) ?? 0;
+  if (/\s/.test(char) || codePoint < 0x20 || codePoint === 0x7f) {
+    throw new MaskoraError(
+      'Invalid configuration: maskingCharacter must be a visible non-whitespace character.',
+    );
+  }
+
+  return char;
+}
+
+function validateSensitiveKeys(value: unknown): ReadonlySet<string> {
+  if (!Array.isArray(value)) {
+    throw new MaskoraError('Invalid configuration: sensitiveKeys must be an array of strings.');
+  }
+
+  const normalizedSet = new Set<string>();
+  for (let i = 0; i < value.length; i += 1) {
+    const item: unknown = value[i];
+    if (typeof item !== 'string' || tokenizeKey(item).length === 0) {
+      throw new MaskoraError(
+        `Invalid configuration: sensitiveKeys[${String(i)}] must be a valid non-empty field name.`,
+      );
+    }
+    normalizedSet.add(normalizeKey(item));
+  }
+
+  return normalizedSet;
+}
+
+function validateDetectors(value: unknown): ResolvedDetectorSettings {
+  if (value === undefined) {
+    return DEFAULT_DETECTOR_SETTINGS;
+  }
+
+  const entries = readConfigEntries(value, 'detectors', DETECTOR_KEYS);
+  const resolved = {
+    email: DEFAULT_DETECTOR_SETTINGS.email,
+    phone: DEFAULT_DETECTOR_SETTINGS.phone,
+    jwt: DEFAULT_DETECTOR_SETTINGS.jwt,
+    creditCard: DEFAULT_DETECTOR_SETTINGS.creditCard,
+  };
+
+  for (const [key, entryValue] of entries) {
+    if (entryValue === undefined) {
+      continue;
+    }
+    if (typeof entryValue !== 'boolean') {
+      throw new MaskoraError(`Invalid configuration: detectors.${key} must be a boolean.`);
+    }
+    if (key === 'email' || key === 'phone' || key === 'jwt' || key === 'creditCard') {
+      resolved[key] = entryValue;
+    }
+  }
+
+  return Object.freeze(resolved);
+}
+
+function validateReplacementStrategy(
+  value: unknown,
+  sectionName: string,
+  defaultReplacement: string,
+): { readonly replacement: string } {
+  if (value === undefined) {
+    return Object.freeze({ replacement: defaultReplacement });
+  }
+  const entries = readConfigEntries(value, sectionName, REPLACEMENT_ONLY_KEYS);
+  const rawReplacement = entries.get('replacement');
+  const replacement =
+    rawReplacement === undefined
+      ? defaultReplacement
+      : validateNonEmptyString(rawReplacement, `${sectionName}.replacement`);
+  return Object.freeze({ replacement });
+}
+
+function validateEmailStrategy(value: unknown): { readonly visibleLocalCharacters: number } {
+  if (value === undefined) {
+    return Object.freeze({ visibleLocalCharacters: 1 });
+  }
+  const entries = readConfigEntries(value, 'strategies.email', EMAIL_STRATEGY_KEYS);
+  const rawVisible = entries.get('visibleLocalCharacters');
+  const visibleLocalCharacters =
+    rawVisible === undefined
+      ? 1
+      : validateNonNegativeInteger(rawVisible, 'strategies.email.visibleLocalCharacters');
+  return Object.freeze({ visibleLocalCharacters });
+}
+
+function validateDigitStrategy(
+  value: unknown,
+  sectionName: string,
+): { readonly visibleLastDigits: number } {
+  if (value === undefined) {
+    return Object.freeze({ visibleLastDigits: 4 });
+  }
+  const entries = readConfigEntries(value, sectionName, DIGIT_STRATEGY_KEYS);
+  const rawVisible = entries.get('visibleLastDigits');
+  const visibleLastDigits =
+    rawVisible === undefined
+      ? 4
+      : validateNonNegativeInteger(rawVisible, `${sectionName}.visibleLastDigits`);
+  return Object.freeze({ visibleLastDigits });
+}
+
+function validateStrategies(
+  value: unknown,
+  defaultPasswordReplacement: string,
+  defaultTokenReplacement: string,
+  defaultGenericReplacement: string,
+): ResolvedStrategySettings {
+  if (value === undefined) {
+    return Object.freeze({
+      password: Object.freeze({ replacement: defaultPasswordReplacement }),
+      token: Object.freeze({ replacement: defaultTokenReplacement }),
+      email: Object.freeze({ visibleLocalCharacters: 1 }),
+      phone: Object.freeze({ visibleLastDigits: 4 }),
+      creditCard: Object.freeze({ visibleLastDigits: 4 }),
+      generic: Object.freeze({ replacement: defaultGenericReplacement }),
+    });
+  }
+
+  const entries = readConfigEntries(value, 'strategies', STRATEGY_CATEGORY_KEYS);
+
+  return Object.freeze({
+    password: validateReplacementStrategy(
+      entries.get('password'),
+      'strategies.password',
+      defaultPasswordReplacement,
+    ),
+    token: validateReplacementStrategy(
+      entries.get('token'),
+      'strategies.token',
+      defaultTokenReplacement,
+    ),
+    email: validateEmailStrategy(entries.get('email')),
+    phone: validateDigitStrategy(entries.get('phone'), 'strategies.phone'),
+    creditCard: validateDigitStrategy(entries.get('creditCard'), 'strategies.creditCard'),
+    generic: validateReplacementStrategy(
+      entries.get('generic'),
+      'strategies.generic',
+      defaultGenericReplacement,
+    ),
+  });
+}
+
+function validateCustomPatterns(
+  value: unknown,
+  defaultReplacement: string,
+): readonly CompiledCustomPattern[] {
+  if (value === undefined) {
+    return Object.freeze([]);
+  }
+
+  if (!Array.isArray(value)) {
+    throw new MaskoraError('Invalid configuration: customPatterns must be an array.');
+  }
+
+  const compiled: CompiledCustomPattern[] = [];
+
+  for (let i = 0; i < value.length; i += 1) {
+    const item: unknown = value[i];
+    const sectionName = `customPatterns[${String(i)}]`;
+    const entries = readConfigEntries(item, sectionName, CUSTOM_PATTERN_KEYS);
+
+    const name = validateNonEmptyString(entries.get('name'), `${sectionName}.name`);
+    const pattern = entries.get('pattern');
+
+    if (!(pattern instanceof RegExp)) {
+      throw new MaskoraError(`Invalid configuration: ${sectionName}.pattern must be a RegExp.`);
+    }
+
+    const rawReplacement = entries.get('replacement');
+    const replacement =
+      rawReplacement === undefined
+        ? defaultReplacement
+        : validateNonEmptyString(rawReplacement, `${sectionName}.replacement`);
+
+    compiled.push(
+      Object.freeze({
+        name,
+        source: pattern.source,
+        flags: pattern.flags,
+        replacement,
+      }),
+    );
+  }
+
+  return Object.freeze(compiled);
+}
+
+function validateCustomStrategies(value: unknown): ReadonlyMap<string, CustomMaskingStrategy> {
+  if (value === undefined) {
+    return new Map<string, CustomMaskingStrategy>();
+  }
+
+  const entries = readConfigEntries(value, 'customStrategies');
+  const resolved = new Map<string, CustomMaskingStrategy>();
+
+  for (const [key, strategyFn] of entries) {
+    if (tokenizeKey(key).length === 0) {
+      throw new MaskoraError(
+        'Invalid configuration: customStrategies keys must be valid non-empty field names.',
+      );
+    }
+
+    if (typeof strategyFn !== 'function') {
+      throw new MaskoraError(
+        `Invalid configuration: customStrategies["${key}"] must be a function.`,
+      );
+    }
+
+    const normalized = normalizeKey(key);
+    if (resolved.has(normalized)) {
+      throw new MaskoraError(
+        `Invalid configuration: duplicate normalized key "${normalized}" in customStrategies.`,
+      );
+    }
+
+    resolved.set(normalized, strategyFn as CustomMaskingStrategy);
+  }
+
+  return resolved;
+}
+
+/**
+ * Validates and resolves user-supplied `MaskoraOptions` into an immutable configuration object.
+ * Never mutates the original caller configuration.
+ */
+export function validateAndResolveOptions(options: MaskoraOptions = {}): ResolvedMaskoraOptions {
+  const topEntries = readConfigEntries(options, 'options', TOP_LEVEL_KEYS);
+
+  const rawMaskingChar = topEntries.get('maskingCharacter');
+  const hasExplicitMaskingChar = rawMaskingChar !== undefined;
+  const maskingCharacter = hasExplicitMaskingChar
+    ? validateMaskingCharacter(rawMaskingChar)
+    : DEFAULT_MASKING_CHARACTER;
+
+  const rawReplacement = topEntries.get('replacement');
+  const hasExplicitReplacement = rawReplacement !== undefined;
+  const replacement = hasExplicitReplacement
+    ? validateNonEmptyString(rawReplacement, 'replacement')
+    : DEFAULT_REDACTION_TEXT;
+
+  const rawMaxDepth = topEntries.get('maxDepth');
+  const maxDepth =
+    rawMaxDepth === undefined
+      ? DEFAULT_MAX_DEPTH
+      : validatePositiveInteger(rawMaxDepth, 'maxDepth');
+
+  const rawSensitiveKeys = topEntries.get('sensitiveKeys');
+  const sensitiveKeys =
+    rawSensitiveKeys === undefined ? new Set<string>() : validateSensitiveKeys(rawSensitiveKeys);
+
+  const detectors = validateDetectors(topEntries.get('detectors'));
+
+  const defaultMaskRun = maskingCharacter.repeat(8);
+  const defaultGenericReplacement = hasExplicitReplacement
+    ? replacement
+    : hasExplicitMaskingChar
+      ? defaultMaskRun
+      : DEFAULT_REDACTION_TEXT;
+
+  const defaultTokenReplacement = hasExplicitReplacement ? replacement : DEFAULT_REDACTION_TEXT;
+
+  const strategies = validateStrategies(
+    topEntries.get('strategies'),
+    defaultMaskRun,
+    defaultTokenReplacement,
+    defaultGenericReplacement,
+  );
+
+  const customPatterns = validateCustomPatterns(
+    topEntries.get('customPatterns'),
+    strategies.generic.replacement,
+  );
+
+  const customStrategies = validateCustomStrategies(topEntries.get('customStrategies'));
+
+  return Object.freeze({
+    replacement: strategies.generic.replacement,
+    maskingCharacter,
+    maxDepth,
+    sensitiveKeys,
+    detectors,
+    strategies,
+    customPatterns,
+    customStrategies,
+  });
+}

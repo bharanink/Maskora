@@ -1,9 +1,9 @@
-import { maskTrailingDigits } from './generic';
+import { maskTrailingDigits, type DigitMaskingOptions } from './generic';
 
 /**
- * Masks payment card numbers while keeping the last 4 digits
- * (e.g. `4111111111111111` -> `************1111`).
+ * Masks payment card numbers while keeping trailing digits configured by `visibleLastDigits`
+ * (default 4, e.g. `4111111111111111` -> `************1111`).
  */
-export function maskCreditCard(value: unknown): string {
-  return maskTrailingDigits(value);
+export function maskCreditCard(value: unknown, options: DigitMaskingOptions = {}): string {
+  return maskTrailingDigits(value, options);
 }

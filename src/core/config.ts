@@ -1,10 +1,11 @@
 /**
- * Core configuration types and defaults for Maskora.
+ * Core configuration types, defaults, and resolved configuration structures for Maskora.
  */
 
 import { MaskoraError } from '../utils/safe-object';
 
 export const DEFAULT_REDACTION_TEXT = '[REDACTED]';
+export const DEFAULT_MASKING_CHARACTER = '*';
 export const DEFAULT_MAX_DEPTH = 64;
 
 export interface MaskoraConfig {
@@ -19,19 +20,119 @@ export interface ResolvedMaskoraConfig {
   readonly maxDepth: number;
 }
 
+export interface DetectorSettings {
+  readonly email?: boolean;
+  readonly phone?: boolean;
+  readonly jwt?: boolean;
+  readonly creditCard?: boolean;
+}
+
+export interface ResolvedDetectorSettings {
+  readonly email: boolean;
+  readonly phone: boolean;
+  readonly jwt: boolean;
+  readonly creditCard: boolean;
+}
+
+export interface ReplacementStrategyOptions {
+  readonly replacement?: string;
+}
+
+export interface EmailStrategyOptions {
+  readonly visibleLocalCharacters?: number;
+}
+
+export interface DigitVisibilityStrategyOptions {
+  readonly visibleLastDigits?: number;
+}
+
+export interface StrategySettings {
+  readonly password?: ReplacementStrategyOptions;
+  readonly token?: ReplacementStrategyOptions;
+  readonly email?: EmailStrategyOptions;
+  readonly phone?: DigitVisibilityStrategyOptions;
+  readonly creditCard?: DigitVisibilityStrategyOptions;
+  readonly generic?: ReplacementStrategyOptions;
+}
+
+export interface ResolvedStrategySettings {
+  readonly password: {
+    readonly replacement: string;
+  };
+  readonly token: {
+    readonly replacement: string;
+  };
+  readonly email: {
+    readonly visibleLocalCharacters: number;
+  };
+  readonly phone: {
+    readonly visibleLastDigits: number;
+  };
+  readonly creditCard: {
+    readonly visibleLastDigits: number;
+  };
+  readonly generic: {
+    readonly replacement: string;
+  };
+}
+
+export interface CustomPattern {
+  readonly name: string;
+  readonly pattern: RegExp;
+  readonly replacement?: string;
+}
+
+export interface CompiledCustomPattern {
+  readonly name: string;
+  readonly source: string;
+  readonly flags: string;
+  readonly replacement: string;
+}
+
+export type CustomMaskingStrategy = (value: unknown) => string;
+
+export interface MaskoraOptions {
+  readonly sensitiveKeys?: readonly string[];
+  readonly maskingCharacter?: string;
+  readonly replacement?: string;
+  readonly maxDepth?: number;
+  readonly detectors?: DetectorSettings;
+  readonly strategies?: StrategySettings;
+  readonly customPatterns?: readonly CustomPattern[];
+  readonly customStrategies?: Readonly<Record<string, CustomMaskingStrategy>>;
+}
+
+export interface ResolvedMaskoraOptions {
+  readonly replacement: string;
+  readonly maskingCharacter: string;
+  readonly maxDepth: number;
+  readonly sensitiveKeys: ReadonlySet<string>;
+  readonly detectors: ResolvedDetectorSettings;
+  readonly strategies: ResolvedStrategySettings;
+  readonly customPatterns: readonly CompiledCustomPattern[];
+  readonly customStrategies: ReadonlyMap<string, CustomMaskingStrategy>;
+}
+
 export const DEFAULT_CONFIG: ResolvedMaskoraConfig = Object.freeze({
   replacement: DEFAULT_REDACTION_TEXT,
   maxDepth: DEFAULT_MAX_DEPTH,
 });
 
+export const DEFAULT_DETECTOR_SETTINGS: ResolvedDetectorSettings = Object.freeze({
+  email: true,
+  phone: true,
+  jwt: true,
+  creditCard: true,
+});
+
 /**
- * Resolves user-supplied configuration against safe defaults without mutating input.
+ * Resolves Phase 1/2 basic configuration against safe defaults without mutating input.
  */
 export function resolveConfig(config: MaskoraConfig = {}): ResolvedMaskoraConfig {
   const replacement = config.replacement ?? DEFAULT_CONFIG.replacement;
   const maxDepth = config.maxDepth ?? DEFAULT_CONFIG.maxDepth;
 
-  if (typeof replacement !== 'string' || replacement.length === 0) {
+  if (typeof replacement !== 'string' || replacement.trim().length === 0) {
     throw new MaskoraError('Invalid configuration: replacement must be a non-empty string.');
   }
 
