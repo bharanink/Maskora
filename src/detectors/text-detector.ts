@@ -15,9 +15,9 @@ import {
 import {
   applyCategoryMask,
   executeCustomStrategy,
-  matchCustomSensitiveKey,
   matchCustomStrategy,
   matchSensitiveKey,
+  resolveKeyRules,
   type SensitiveCategory,
 } from '../core/rules';
 import { maskApiKeysInText } from './api-key-detector';
@@ -211,76 +211,101 @@ function maskTextKeyValue(
   return options.strategies.token.replacement;
 }
 
+function hasWhitespace(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const c = value.charCodeAt(i);
+    if (c === 32 || c === 9 || c === 10 || c === 13) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasAsciiDigit(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const c = value.charCodeAt(i);
+    if (c >= 48 && c <= 57) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function maskKeyValuePairsInText(input: string, options: ResolvedMaskoraOptions): string {
-  let result = input.replace(
-    EXPLICIT_KV_PATTERN,
-    (
-      fullMatch,
-      rawKey: string,
-      separator: string,
-      doubleQuoted: string | undefined,
-      singleQuoted: string | undefined,
-      unquoted: string | undefined,
-    ) => {
-      const value = doubleQuoted ?? singleQuoted ?? unquoted ?? '';
-      if (value.length === 0) {
-        return fullMatch;
-      }
+  let result = input;
 
-      const customStrategy = matchCustomStrategy(rawKey, options.customStrategies);
-      const isCustomKey = matchCustomSensitiveKey(rawKey, options.sensitiveKeys);
-      const builtInCat = matchSensitiveKey(rawKey);
+  if (result.length >= 3 && (result.includes('=') || result.includes(':'))) {
+    result = result.replace(
+      EXPLICIT_KV_PATTERN,
+      (
+        fullMatch,
+        rawKey: string,
+        separator: string,
+        doubleQuoted: string | undefined,
+        singleQuoted: string | undefined,
+        unquoted: string | undefined,
+      ) => {
+        const value = doubleQuoted ?? singleQuoted ?? unquoted ?? '';
+        if (value.length === 0) {
+          return fullMatch;
+        }
 
-      if (customStrategy === null && !isCustomKey && builtInCat === null) {
-        return fullMatch;
-      }
+        const rules = resolveKeyRules(rawKey, options);
+        if (rules.customStrategy === null && !rules.isCustomSensitiveKey && rules.builtInCategory === null) {
+          return fullMatch;
+        }
 
-      const category: SensitiveCategory | 'custom' | null = isCustomKey ? 'custom' : builtInCat;
-      const maskedValue = maskTextKeyValue(rawKey, value, category, options);
+        const category: SensitiveCategory | 'custom' | null = rules.isCustomSensitiveKey
+          ? 'custom'
+          : rules.builtInCategory;
+        const maskedValue = maskTextKeyValue(rawKey, value, category, options);
 
-      const sepIndex = fullMatch.indexOf(separator);
-      const afterSep = fullMatch.slice(sepIndex + separator.length);
-      const leadingWsMatch = /^\s*/.exec(afterSep);
-      const leadingWs = leadingWsMatch ? leadingWsMatch[0] : '';
+        const sepIndex = fullMatch.indexOf(separator);
+        const afterSep = fullMatch.slice(sepIndex + separator.length);
+        const leadingWsMatch = /^\s*/.exec(afterSep);
+        const leadingWs = leadingWsMatch ? leadingWsMatch[0] : '';
 
-      if (doubleQuoted !== undefined) {
-        return `${rawKey}${separator}${leadingWs}"${maskedValue}"`;
-      }
-      if (singleQuoted !== undefined) {
-        return `${rawKey}${separator}${leadingWs}'${maskedValue}'`;
-      }
-      return `${rawKey}${separator}${leadingWs}${maskedValue}`;
-    },
-  );
+        if (doubleQuoted !== undefined) {
+          return `${rawKey}${separator}${leadingWs}"${maskedValue}"`;
+        }
+        if (singleQuoted !== undefined) {
+          return `${rawKey}${separator}${leadingWs}'${maskedValue}'`;
+        }
+        return `${rawKey}${separator}${leadingWs}${maskedValue}`;
+      },
+    );
+  }
 
-  result = result.replace(
-    PHRASE_KV_PATTERN,
-    (
-      fullMatch,
-      keyword: string,
-      doubleQuoted: string | undefined,
-      singleQuoted: string | undefined,
-      unquoted: string | undefined,
-    ) => {
-      const value = doubleQuoted ?? singleQuoted ?? unquoted ?? '';
-      if (value.length === 0 || isAlreadyMaskedToken(value, options)) {
-        return fullMatch;
-      }
+  if (result.length >= 7 && hasWhitespace(result)) {
+    result = result.replace(
+      PHRASE_KV_PATTERN,
+      (
+        fullMatch,
+        keyword: string,
+        doubleQuoted: string | undefined,
+        singleQuoted: string | undefined,
+        unquoted: string | undefined,
+      ) => {
+        const value = doubleQuoted ?? singleQuoted ?? unquoted ?? '';
+        if (value.length === 0 || isAlreadyMaskedToken(value, options)) {
+          return fullMatch;
+        }
 
-      if (unquoted !== undefined && !isLikelySecretPhraseValue(unquoted)) {
-        return fullMatch;
-      }
+        if (unquoted !== undefined && !isLikelySecretPhraseValue(unquoted)) {
+          return fullMatch;
+        }
 
-      const category = matchSensitiveKey(keyword);
-      if (category === null) {
-        return fullMatch;
-      }
+        const category = matchSensitiveKey(keyword);
+        if (category === null) {
+          return fullMatch;
+        }
 
-      const maskedValue = maskTextKeyValue(keyword, value, category, options);
-      const valueStart = fullMatch.lastIndexOf(value);
-      return `${fullMatch.slice(0, valueStart)}${maskedValue}${fullMatch.slice(valueStart + value.length)}`;
-    },
-  );
+        const maskedValue = maskTextKeyValue(keyword, value, category, options);
+        const valueStart = fullMatch.lastIndexOf(value);
+        return `${fullMatch.slice(0, valueStart)}${maskedValue}${fullMatch.slice(valueStart + value.length)}`;
+      },
+    );
+  }
 
   return result;
 }
@@ -353,6 +378,7 @@ export function maskTextWithOptions(
   input: string,
   options: ResolvedMaskoraOptions,
   traverseFn?: TraverseCallback,
+  skipCustomPatterns = false,
 ): string {
   if (typeof input !== 'string') {
     return options.strategies.generic.replacement;
@@ -374,7 +400,7 @@ export function maskTextWithOptions(
   }
 
   let current =
-    options.detectors.customPatterns && options.customPatterns.length > 0
+    !skipCustomPatterns && options.detectors.customPatterns && options.customPatterns.length > 0
       ? applyCustomPatterns(input, options.customPatterns)
       : input;
 
@@ -400,7 +426,7 @@ export function maskTextWithOptions(
     );
   }
 
-  if (options.detectors.jwt && current.includes('.')) {
+  if (options.detectors.jwt && current.length >= 14 && current.includes('.ey')) {
     current = current.replace(JWT_IN_TEXT_PATTERN, (candidate) =>
       isJwtLikeToken(candidate) ? options.strategies.token.replacement : candidate,
     );
@@ -410,7 +436,10 @@ export function maskTextWithOptions(
     current = maskEmailsInText(current, options);
   }
 
-  if (options.detectors.creditCard && /\d/.test(current)) {
+  const checkDigits =
+    (options.detectors.creditCard || options.detectors.phone) && hasAsciiDigit(current);
+
+  if (options.detectors.creditCard && checkDigits && current.length >= 13) {
     current = current.replace(CARD_IN_TEXT_PATTERN, (candidate) =>
       isCreditCardValue(candidate)
         ? String(applyCategoryMask('creditCard', candidate, options))
@@ -418,7 +447,7 @@ export function maskTextWithOptions(
     );
   }
 
-  if (options.detectors.phone && /\d/.test(current)) {
+  if (options.detectors.phone && checkDigits && current.length >= 7) {
     current = current.replace(
       CONTEXTUAL_PHONE_PATTERN,
       (fullMatch, _label: string, phoneCandidate: string) => {

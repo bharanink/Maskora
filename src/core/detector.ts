@@ -1,9 +1,9 @@
 /**
  * Value-based detectors and custom pattern application.
- * Built-in pattern checks run in linear time without backtracking-prone regexes.
+ * Built-in pattern checks run in linear time without backtracking-prone regexes or unnecessary allocations.
  */
 
-import { extractDigits, isValidLuhn } from '../utils/luhn';
+import { isFormattedCardLuhnValid } from '../utils/luhn';
 import {
   DEFAULT_DETECTOR_SETTINGS,
   type CompiledCustomPattern,
@@ -21,13 +21,24 @@ export interface Detector {
 }
 
 const LOCAL_PART_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/;
-const DOMAIN_LABEL_PATTERN = /^[A-Za-z0-9-]+$/;
-const TLD_PATTERN = /^[A-Za-z]{2,63}$/;
 const BASE64URL_SEGMENT_PATTERN = /^[A-Za-z0-9_-]+$/;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const IPV4_PATTERN = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
-const CARD_CANDIDATE_PATTERN = /^[0-9][0-9 -]{11,28}[0-9]$/;
 const FORMATTED_PHONE_CHARS_PATTERN = /^[+()0-9.\s-]+$/;
+
+// WeakMap keys pattern lifecycle to ResolvedMaskoraOptions lifetime; zero global secret value retention
+const CUSTOM_REGEX_CACHE = new WeakMap<CompiledCustomPattern, RegExp>();
+
+function fastTrim(value: string): string {
+  const len = value.length;
+  if (len === 0) {
+    return value;
+  }
+  if (value.charCodeAt(0) > 32 && value.charCodeAt(len - 1) > 32) {
+    return value;
+  }
+  return value.trim();
+}
 
 function isBase64UrlJsonObject(segment: string): boolean {
   if (segment.startsWith('eyJ')) {
@@ -46,11 +57,69 @@ function isBase64UrlJsonObject(segment: string): boolean {
   }
 }
 
+function isValidDomainPart(domain: string): boolean {
+  const len = domain.length;
+  if (len < 3 || len > 255) {
+    return false;
+  }
+
+  let labelStart = 0;
+  let labelCount = 0;
+
+  for (let i = 0; i <= len; i += 1) {
+    const atEnd = i === len;
+    const code = atEnd ? 46 : domain.charCodeAt(i);
+
+    if (code === 46) {
+      // '.'
+      const labelLen = i - labelStart;
+      if (labelLen === 0 || labelLen > 63) {
+        return false;
+      }
+      if (domain.charCodeAt(labelStart) === 45 || domain.charCodeAt(i - 1) === 45) {
+        return false;
+      }
+
+      if (atEnd) {
+        // Validate TLD: 2..63 ASCII letters
+        if (labelCount < 1 || labelLen < 2 || labelLen > 63) {
+          return false;
+        }
+        for (let j = labelStart; j < i; j += 1) {
+          const c = domain.charCodeAt(j);
+          const isLetter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+          if (!isLetter) {
+            return false;
+          }
+        }
+      }
+
+      labelCount += 1;
+      labelStart = i + 1;
+    } else {
+      const validChar =
+        (code >= 97 && code <= 122) ||
+        (code >= 65 && code <= 90) ||
+        (code >= 48 && code <= 57) ||
+        code === 45;
+      if (!validChar) {
+        return false;
+      }
+    }
+  }
+
+  return labelCount >= 2;
+}
+
 /**
  * Detects whether a string represents an email address.
  */
 export function isEmailValue(value: string): boolean {
-  const trimmed = value.trim();
+  if (value.length < 3 || !value.includes('@')) {
+    return false;
+  }
+
+  const trimmed = fastTrim(value);
   if (trimmed.length < 3 || trimmed.length > 320) {
     return false;
   }
@@ -75,29 +144,7 @@ export function isEmailValue(value: string): boolean {
     return false;
   }
 
-  const labels = domainPart.split('.');
-  if (labels.length < 2) {
-    return false;
-  }
-
-  const tld = labels[labels.length - 1] ?? '';
-  if (!TLD_PATTERN.test(tld)) {
-    return false;
-  }
-
-  for (const label of labels) {
-    if (
-      label.length === 0 ||
-      label.length > 63 ||
-      label.startsWith('-') ||
-      label.endsWith('-') ||
-      !DOMAIN_LABEL_PATTERN.test(label)
-    ) {
-      return false;
-    }
-  }
-
-  return true;
+  return isValidDomainPart(domainPart);
 }
 
 /**
@@ -105,24 +152,45 @@ export function isEmailValue(value: string): boolean {
  * Note: This checks structural format only and does NOT validate signatures or claims.
  */
 export function isJwtLikeToken(value: string): boolean {
-  let candidate = value.trim();
-  if (candidate.length === 0) {
+  if (value.length < 14 || !value.includes('.')) {
     return false;
   }
 
-  if (candidate.slice(0, 7).toLowerCase() === 'bearer ') {
+  let candidate = fastTrim(value);
+  if (candidate.length < 14) {
+    return false;
+  }
+
+  if (
+    candidate.length >= 21 &&
+    (candidate.charCodeAt(0) === 66 || candidate.charCodeAt(0) === 98) &&
+    candidate.slice(0, 7).toLowerCase() === 'bearer '
+  ) {
     candidate = candidate.slice(7).trim();
   }
 
-  const parts = candidate.split('.');
-  if (parts.length !== 3) {
+  const dot1 = candidate.indexOf('.');
+  if (dot1 < 4) {
     return false;
   }
 
-  const [header = '', payload = '', signature = ''] = parts;
-  if (header.length < 4 || payload.length < 4 || signature.length < 4) {
+  // Both header and payload must start with base64url `'ey'` (`{` JSON prefix)
+  if (!candidate.startsWith('ey') || !candidate.startsWith('ey', dot1 + 1)) {
     return false;
   }
+
+  const dot2 = candidate.indexOf('.', dot1 + 1);
+  if (dot2 === -1 || dot2 - dot1 - 1 < 4 || candidate.length - dot2 - 1 < 4) {
+    return false;
+  }
+
+  if (candidate.indexOf('.', dot2 + 1) !== -1) {
+    return false;
+  }
+
+  const header = candidate.slice(0, dot1);
+  const payload = candidate.slice(dot1 + 1, dot2);
+  const signature = candidate.slice(dot2 + 1);
 
   if (
     !BASE64URL_SEGMENT_PATTERN.test(header) ||
@@ -141,7 +209,11 @@ export function isJwtLikeToken(value: string): boolean {
  * to avoid classifying arbitrary numbers, timestamps, or identifiers as phone numbers.
  */
 export function isPhoneValue(value: string): boolean {
-  const trimmed = value.trim();
+  if (value.length < 7) {
+    return false;
+  }
+
+  const trimmed = fastTrim(value);
   if (
     trimmed.length < 7 ||
     trimmed.length > 25 ||
@@ -168,38 +240,71 @@ export function isPhoneValue(value: string): boolean {
     return false;
   }
 
-  const digits = extractDigits(trimmed);
-  return digits.length >= 7 && digits.length <= 15;
+  let digitCount = 0;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code >= 48 && code <= 57) {
+      digitCount += 1;
+      if (digitCount > 15) {
+        return false;
+      }
+    }
+  }
+
+  return digitCount >= 7;
 }
 
 /**
  * Detects payment card numbers using formatting checks and Luhn checksum validation.
  */
 export function isCreditCardValue(value: string): boolean {
-  const trimmed = value.trim();
-  if (!CARD_CANDIDATE_PATTERN.test(trimmed)) {
+  if (value.length < 13) {
     return false;
   }
 
-  // Disallow consecutive separators like `--` or `  `
-  for (let i = 1; i < trimmed.length; i += 1) {
-    const prev = trimmed[i - 1];
-    const curr = trimmed[i];
-    if ((prev === ' ' || prev === '-') && (curr === ' ' || curr === '-')) {
+  const trimmed = fastTrim(value);
+  const len = trimmed.length;
+  if (len < 13 || len > 30) {
+    return false;
+  }
+
+  const firstCode = trimmed.charCodeAt(0);
+  const lastCode = trimmed.charCodeAt(len - 1);
+  if (firstCode < 48 || firstCode > 57 || lastCode < 48 || lastCode > 57) {
+    return false;
+  }
+
+  // Validate allowed chars `[0-9 -]` and disallow consecutive separators without regex allocation
+  for (let i = 1; i < len - 1; i += 1) {
+    const curr = trimmed.charCodeAt(i);
+    if (curr === 32 || curr === 45) {
+      const prev = trimmed.charCodeAt(i - 1);
+      if (prev === 32 || prev === 45) {
+        return false;
+      }
+    } else if (curr < 48 || curr > 57) {
       return false;
     }
   }
 
-  const digits = extractDigits(trimmed);
-  return isValidLuhn(digits);
+  return isFormattedCardLuhnValid(trimmed);
+}
+
+function getCompiledPatternRegex(compiled: CompiledCustomPattern): RegExp {
+  let regex = CUSTOM_REGEX_CACHE.get(compiled);
+  if (regex === undefined) {
+    regex = new RegExp(compiled.source, compiled.flags);
+    CUSTOM_REGEX_CACHE.set(compiled, regex);
+  }
+  return regex;
 }
 
 /**
  * Applies a single compiled custom pattern safely without mutating caller `RegExp` state.
- * Handles global, sticky, and non-global patterns and safely skips zero-length matches.
+ * Uses a private instance-scoped `RegExp` clone with `lastIndex` reset in `finally`.
  */
 function applySingleCustomPattern(input: string, compiled: CompiledCustomPattern): string {
-  const regex = new RegExp(compiled.source, compiled.flags);
+  const regex = getCompiledPatternRegex(compiled);
 
   if (!regex.global && !regex.sticky) {
     const match = regex.exec(input);
@@ -216,29 +321,33 @@ function applySingleCustomPattern(input: string, compiled: CompiledCustomPattern
   const maxIterations = input.length + 1;
   regex.lastIndex = 0;
 
-  while (iterations < maxIterations) {
-    iterations += 1;
-    const match = regex.exec(input);
-    if (match === null) {
-      break;
-    }
-
-    if (match[0].length === 0) {
-      if (!regex.global || regex.lastIndex >= input.length) {
+  try {
+    while (iterations < maxIterations) {
+      iterations += 1;
+      const match = regex.exec(input);
+      if (match === null) {
         break;
       }
-      const codePoint = input.codePointAt(regex.lastIndex) ?? 0;
-      regex.lastIndex += regex.unicode && codePoint > 0xffff ? 2 : 1;
-      continue;
-    }
 
-    output += input.slice(cursor, match.index) + compiled.replacement;
-    cursor = match.index + match[0].length;
-    changed = true;
+      if (match[0].length === 0) {
+        if (!regex.global || regex.lastIndex >= input.length) {
+          break;
+        }
+        const codePoint = input.codePointAt(regex.lastIndex) ?? 0;
+        regex.lastIndex += regex.unicode && codePoint > 0xffff ? 2 : 1;
+        continue;
+      }
 
-    if (!regex.global) {
-      break;
+      output += input.slice(cursor, match.index) + compiled.replacement;
+      cursor = match.index + match[0].length;
+      changed = true;
+
+      if (!regex.global) {
+        break;
+      }
     }
+  } finally {
+    regex.lastIndex = 0;
   }
 
   if (!changed) {
@@ -269,23 +378,23 @@ export function detectSensitiveValue(
   value: unknown,
   detectors: ResolvedDetectorSettings = DEFAULT_DETECTOR_SETTINGS,
 ): SensitiveCategory | null {
-  if (typeof value !== 'string') {
+  if (typeof value !== 'string' || value.length < 3) {
     return null;
   }
 
-  if (detectors.jwt && isJwtLikeToken(value)) {
+  if (detectors.jwt && value.length >= 14 && value.includes('.') && isJwtLikeToken(value)) {
     return 'token';
   }
 
-  if (detectors.email && isEmailValue(value)) {
+  if (detectors.email && value.includes('@') && isEmailValue(value)) {
     return 'email';
   }
 
-  if (detectors.creditCard && isCreditCardValue(value)) {
+  if (detectors.creditCard && value.length >= 13 && isCreditCardValue(value)) {
     return 'creditCard';
   }
 
-  if (detectors.phone && isPhoneValue(value)) {
+  if (detectors.phone && value.length >= 7 && isPhoneValue(value)) {
     return 'phone';
   }
 

@@ -15,9 +15,7 @@ import {
 import {
   applyCategoryMask,
   executeCustomStrategy,
-  matchCustomSensitiveKey,
-  matchCustomStrategy,
-  matchSensitiveKey,
+  resolveKeyRules,
 } from '../core/rules';
 import { normalizeKey } from '../utils/normalize-key';
 import { isApiKeyValue } from './api-key-detector';
@@ -49,18 +47,17 @@ function maskQueryParamValue(
     return null;
   }
 
-  const customStrategy = matchCustomStrategy(decodedKey, options.customStrategies);
-  if (customStrategy !== null) {
-    return executeCustomStrategy(customStrategy, decodedValue, options);
+  const rules = resolveKeyRules(decodedKey, options);
+  if (rules.customStrategy !== null) {
+    return executeCustomStrategy(rules.customStrategy, decodedValue, options);
   }
 
-  if (matchCustomSensitiveKey(decodedKey, options.sensitiveKeys)) {
+  if (rules.isCustomSensitiveKey) {
     return options.strategies.generic.replacement;
   }
 
-  const keyCategory = matchSensitiveKey(decodedKey);
-  if (keyCategory !== null) {
-    return String(applyCategoryMask(keyCategory, decodedValue, options));
+  if (rules.builtInCategory !== null) {
+    return String(applyCategoryMask(rules.builtInCategory, decodedValue, options));
   }
 
   const normalized = normalizeKey(decodedKey);
@@ -158,7 +155,12 @@ function maskUrlAuthorityPassword(basePart: string, options: ResolvedMaskoraOpti
  * Checks whether a standalone string is a URL candidate (absolute HTTP/WS/FTP or relative with query).
  */
 export function isUrlCandidate(input: string): boolean {
-  const trimmed = input.trim();
+  if (input.length < 4 || (!input.includes('://') && !input.includes('?'))) {
+    return false;
+  }
+
+  const trimmed =
+    input.charCodeAt(0) <= 32 || input.charCodeAt(input.length - 1) <= 32 ? input.trim() : input;
   if (trimmed.length < 4 || /\s/.test(trimmed)) {
     return false;
   }
