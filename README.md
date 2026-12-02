@@ -2,8 +2,8 @@
 
 > **Protect Sensitive Data. Simplify Development.**
 
-> **Project Status: Early Development (Phase 7 — Advanced Security & Hardening)**
-> Maskora (`v0.1.0`) provides immutable object masking, `createMaskora()` configuration, best-effort advanced detection, logger adapters (`maskora/pino`, `maskora/winston`, `maskora/console`), framework integrations (`maskora/express`, `maskora/fastify`, `maskora/nestjs`), and Phase 7 security hardening. It is not yet published to npm.
+> **Project Status: Early Development (Phase 8 — Performance Optimization)**
+> Maskora (`v0.1.0`) provides immutable object masking, `createMaskora()` configuration, best-effort advanced detection, logger adapters (`maskora/pino`, `maskora/winston`, `maskora/console`), framework integrations (`maskora/express`, `maskora/fastify`, `maskora/nestjs`), Phase 7 security hardening, and Phase 8 throughput and memory optimizations. It is not yet published to npm.
 
 ## What is Maskora?
 
@@ -370,6 +370,16 @@ Maskora is built as a defensive masking layer with strict fail-closed and safe-t
 - **Custom regex & custom strategy trust:** `customStrategies` receive a shallow frozen snapshot of object inputs so accidental mutations cannot affect caller data, and `customPatterns` run with isolated `RegExp` clones and `maxStringLength` bounds (and can be disabled via `detectors: { customPatterns: false }`). JavaScript's `RegExp` engine has no reliable per-match timeout—avoid pathological custom patterns and never accept patterns from untrusted input.
 - **Safe logging & framework usage:** Always log through wrapped loggers (`maskora/pino`, `maskora/winston`, `maskora/console`) and read `req.maskora` instead of `req.body` / `req.headers`.
 - **Security documentation & reporting:** See [SECURITY.md](./SECURITY.md), [docs/security/threat-model.md](./docs/security/threat-model.md), [docs/security/security-guidelines.md](./docs/security/security-guidelines.md), and [docs/security/vulnerability-reporting.md](./docs/security/vulnerability-reporting.md).
+
+# Performance
+
+Maskora is optimized for high-throughput Node.js workloads while keeping non-mutation, fail-closed guarantees, and all security limits active:
+
+- **Closure-free iterative traversal:** Inline primitive masking, direct target assignment, lazy `WeakSet` cycle tracking, and fast plain-object checks avoid intermediate tuple/closure allocations.
+- **Bounded key & pattern caching:** ASCII key normalization, built-in key matching (bounded FIFO cache `<= 1,024` short keys), per-instance rule caches (`WeakMap`), and per-pattern compiled `RegExp` clones preserve strict multi-instance isolation with zero caching of raw secret values.
+- **Linear-time pre-checks:** API key, Luhn credit card, email, JWT, JSON, and URL detectors reject non-matching strings before regex/parsing work.
+- **Integration fast paths:** Logger argument wrappers avoid array allocations on 0/1/2-argument calls, and Express app-level `req.params` masking executes lazily on access.
+- **Reproducible benchmarks:** Run `npm run benchmark` (or `npm run benchmark -- --suite core`) and inspect methodology, before/after measurements, streaming evaluation, and limitations in [docs/performance/benchmarks.md](./docs/performance/benchmarks.md), [docs/performance/optimization-guide.md](./docs/performance/optimization-guide.md), and [docs/performance/performance-limitations.md](./docs/performance/performance-limitations.md).
 
 ## Performance & Security Limitations
 
