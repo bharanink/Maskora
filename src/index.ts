@@ -16,13 +16,16 @@ export {
   resolveConfig,
   type CustomMaskingStrategy,
   type CustomPattern,
+  type DetectorName,
   type DetectorSettings,
   type DigitVisibilityStrategyOptions,
   type EmailStrategyOptions,
   type FailureMode,
   type MaskoraConfig,
+  type MaskoraDiagnostics,
   type MaskoraErrorHandler,
   type MaskoraOptions,
+  type MaskoraPublicConfiguration,
   type ReplacementStrategyOptions,
   type ResolvedDetectorSettings,
   type ResolvedMaskoraConfig,
@@ -44,4 +47,9 @@ export type { MaskRule, RuleMatch, RuleTarget, SensitiveCategory } from './core/
 export type { MaskedError } from './core/traversal';
 export type { MaskingStrategy, StrategyContext } from './strategies/index';
 export { PACKAGE_METADATA, type PackageMetadata, type PlainRecord } from './utils/index';
-export { MaskoraError } from './utils/safe-object';
+export {
+  MaskoraConfigurationError,
+  MaskoraError,
+  MaskoraIntegrationError,
+  MaskoraMaskingError,
+} from './utils/safe-object';

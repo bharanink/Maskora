@@ -1,6 +1,7 @@
 import { Inject, Injectable, Module, Optional, type DynamicModule } from '@nestjs/common';
+import { type MaskoraDiagnostics, type MaskoraPublicConfiguration } from '../../core/config';
 import { type MaskoraInstance } from '../../core/mask';
-import { MaskoraError } from '../../utils/safe-object';
+import { MaskoraIntegrationError } from '../../utils/safe-object';
 import {
   createMaskedRequestData,
   type HttpRequestLike,
@@ -35,6 +36,18 @@ export class MaskoraService {
 
   public maskRequest(request: HttpRequestLike): MaskedHttpRequest {
     return createMaskedRequestData(request, this.resolved.maskora, false);
+  }
+
+  public isSensitiveKey(key: string): boolean {
+    return this.resolved.maskora.isSensitiveKey(key);
+  }
+
+  public getConfiguration(): MaskoraPublicConfiguration {
+    return this.resolved.maskora.getConfiguration();
+  }
+
+  public diagnostics(): MaskoraDiagnostics {
+    return this.resolved.maskora.diagnostics();
   }
 
   public getInstance(): MaskoraInstance {
@@ -88,8 +101,8 @@ export class MaskoraModule {
       rawOptions === null ||
       typeof (rawOptions as { useFactory?: unknown }).useFactory !== 'function'
     ) {
-      throw new MaskoraError(
-        'Invalid MaskoraModule.forRootAsync options: useFactory must be a function.',
+      throw new MaskoraIntegrationError(
+        'Invalid MaskoraModule.forRootAsync options: "useFactory" must be a function.',
       );
     }
 
