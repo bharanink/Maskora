@@ -1,116 +1,200 @@
 # Configuration Guide
 
-Use `createMaskora(options)` to customize keys, strategies, detectors, patterns, resource limits, and error handling. Configuration is validated and deeply frozen when `createMaskora()` is called—caller-owned option objects are never mutated or frozen, and each instance remains completely isolated.
+Use `createMaskora(options)` to customize sensitive field names, detectors, masking strategies, custom patterns, resource bounds, and failure behavior.
+
+---
 
 ## 1. Default Configuration
+
+Calling `createMaskora()` with no arguments uses Maskora's built-in defaults:
 
 ```typescript
 import { createMaskora } from 'maskora';
 
 const maskora = createMaskora();
+console.log(maskora.getConfiguration());
 ```
 
-## 2. Custom Sensitive Keys
+Default settings:
 
-Matches camelCase, PascalCase, snake_case, kebab-case, and uppercase field names, HTTP headers, and URL query parameters:
+- `maskingCharacter`: `'*'`
+- `replacement`: `'[REDACTED]'`
+- `failureMode`: `'throw'`
+- `limits`: `{ maxDepth: 64, maxNodes: 10000, maxStringLength: 100000, maxArrayLength: 5000 }`
+- `detectors`: all 10 value/format detectors enabled (`true`)
+- `strategies`:
+  - `password`: `{ replacement: '********' }`
+  - `token`: `{ replacement: '[REDACTED]' }`
+  - `email`: `{ visibleLocalCharacters: 1 }`
+  - `phone`: `{ visibleLastDigits: 4 }`
+  - `creditCard`: `{ visibleLastDigits: 4 }`
+  - `generic`: `{ replacement: '[REDACTED]' }`
+
+---
+
+## 2. Built-in vs Custom Sensitive Keys
+
+Built-in rules automatically cover common credential categories (`password`, `email`, `phone`, `token`, `secret`, `apiCredential`, `creditCard`, `paymentSecret`, `identity`).
+
+Add domain-specific field names, HTTP headers, or query parameters via `sensitiveKeys`:
 
 ```typescript
 const maskora = createMaskora({
-  sensitiveKeys: ['employeeId', 'customerReference', 'transactionPin'],
+  sensitiveKeys: ['employeeId', 'customerReference', 'transactionPin', 'X-Internal-Auth'],
 });
+
+maskora.isSensitiveKey('employee_id'); // true
+maskora.isSensitiveKey('EMPLOYEE_ID'); // true
 ```
 
-## 3. Custom Replacement Strategies
+Keys are normalized across `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, and uppercase.
 
-```typescript
-const maskora = createMaskora({
-  maskingCharacter: '*',
-  strategies: {
-    password: { replacement: '[HIDDEN]' },
-    token: { replacement: '[TOKEN REDACTED]' },
-    email: { visibleLocalCharacters: 2 },
-    phone: { visibleLastDigits: 4 },
-    creditCard: { visibleLastDigits: 4 },
-    generic: { replacement: '[REDACTED]' },
-  },
-});
-```
+---
 
-## 4. Detector Configuration
+## 3. Detector Configuration (`detectors`)
 
-Disabling value detectors never disables explicit key-based masking (`sensitiveKeys`, `customStrategies`, or built-in sensitive keys).
+Disable specific automatic value/format detectors without affecting explicit key matching:
 
 ```typescript
 const maskora = createMaskora({
   detectors: {
     email: true,
-    phone: true,
+    phone: false, // disable value-based phone scanning in strings
     jwt: true,
     creditCard: true,
     text: true,
     url: true,
     apiKey: true,
     connectionString: true,
-    jsonString: true,
+    jsonString: false, // skip JSON.parse scanning if all payloads are already parsed objects
     customPatterns: true,
   },
 });
 ```
 
-## 5. Combined Configuration Example
+> **Important:** Turning off `detectors.email = false` stops emails inside arbitrary `note` or `bio` fields from being masked, while `{ email: 'arun@example.com' }` is still masked because `email` is a built-in sensitive key.
+
+---
+
+## 4. Masking Characters & Built-In Strategies (`maskingCharacter`, `replacement`, `strategies`)
+
+Customize the mask character, default redaction text, or per-category formatting:
 
 ```typescript
-import { createMaskora, type MaskoraOptions } from 'maskora';
-
-const options: MaskoraOptions = {
-  sensitiveKeys: ['employeeId', 'internalNote'],
-  failureMode: 'redact',
-  onError: (err) => {
-    // Receives a sanitized MaskoraError only (zero raw secrets)
-    console.error(err.name, err.message);
-  },
-  limits: {
-    maxDepth: 32,
-    maxNodes: 5_000,
-    maxStringLength: 32_768,
-    maxArrayLength: 1_000,
-  },
-  detectors: {
-    email: true,
-    phone: true,
-    jwt: true,
-    creditCard: true,
-    url: true,
-    connectionString: true,
-  },
+const maskora = createMaskora({
+  maskingCharacter: '#',
+  replacement: '[MASKED]',
   strategies: {
     password: { replacement: '[HIDDEN]' },
-    token: { replacement: '[TOKEN REDACTED]' },
+    token: { replacement: '[TOKEN_REDACTED]' },
     email: { visibleLocalCharacters: 2 },
+    phone: { visibleLastDigits: 4 },
+    creditCard: { visibleLastDigits: 4 },
+    generic: { replacement: '[GENERIC_MASKED]' },
   },
-  customPatterns: [{ name: 'employeeCode', pattern: /\bEMP-\d{5}\b/g, replacement: '[EMP]' }],
-  customStrategies: {
-    internalNote: () => '[INTERNAL REDACTED]',
-  },
-};
-
-const maskora = createMaskora(options);
+});
 ```
 
-## 6. Complete Option Reference
+How `maskingCharacter` and `replacement` interact:
 
-| Option                   | Default           | Notes                                                                                        |
-| ------------------------ | ----------------- | -------------------------------------------------------------------------------------------- |
-| `sensitiveKeys`          | `[]`              | Custom sensitive keys/headers/query params (rejects `__proto__`, `constructor`, `prototype`) |
-| `maskingCharacter`       | `'*'`             | Single visible non-whitespace character                                                      |
-| `replacement`            | `'[REDACTED]'`    | Default redaction text                                                                       |
-| `limits.maxDepth`        | `64`              | Max object/array nesting depth (`maxDepth` legacy alias rejected if both specified)          |
-| `limits.maxNodes`        | `10_000`          | Max visited nodes per `mask()` call                                                          |
-| `limits.maxStringLength` | `100_000`         | Max string length scanned (`maxInputLength` legacy alias rejected if both specified)         |
-| `limits.maxArrayLength`  | `5_000`           | Max elements inspected per array                                                             |
-| `failureMode`            | `'throw'`         | `'throw'` throws sanitized `MaskoraMaskingError`; `'redact'` substitutes generic replacement |
-| `onError`                | `undefined`       | Error observer invoked with sanitized `MaskoraError`                                         |
-| `detectors.*`            | `true`            | Toggle individual built-in detectors or `customPatterns`                                     |
-| `strategies.*`           | built-in defaults | Category-specific formatters                                                                 |
-| `customPatterns`         | `[]`              | Array of `{ name, pattern, replacement? }`                                                   |
-| `customStrategies`       | `{}`              | Map of normalized field name to `(value: unknown) => string`                                 |
+- If you set `maskingCharacter: '#'` **without** `replacement`, both `password` and `generic` default to `'########'` (`maskingCharacter.repeat(8)`), while `token` remains `'[REDACTED]'`.
+- If you set `replacement: '[MASKED]'`, `token`, `generic`, and default `customPatterns` inherit `'[MASKED]'`, while `password` keeps `maskingCharacter.repeat(8)` unless `strategies.password.replacement` is specified.
+- `visibleLocalCharacters` (email) always hides at least one local-part character (so single-char local parts mask as `*@domain`).
+- `visibleLastDigits` (phone / creditCard) falls back to full redaction when the input has `<= visibleLastDigits` digits.
+
+---
+
+## 5. Custom Masking Functions (`customStrategies`)
+
+Register field-specific callbacks keyed by normalized field name:
+
+```typescript
+const maskora = createMaskora({
+  customStrategies: {
+    salary: (value) => (typeof value === 'number' ? '*** (confidential)' : '[REDACTED]'),
+    nationalId: (value) =>
+      typeof value === 'string' && value.length >= 4 ? `ID-***${value.slice(-4)}` : '[ID REDACTED]',
+  },
+});
+```
+
+Safety rules enforced on `customStrategies`:
+
+- Keys match normalized field names (`nationalId` matches `national_id`, `NATIONAL_ID`, `NationalId`).
+- Object inputs passed to your callback are shallow-cloned and `Object.freeze()`-ed so accidental mutations cannot alter caller inputs.
+- Returning a non-string, empty/whitespace string, or the exact unmasked input string fails closed (throws `MaskoraMaskingError` in `failureMode: 'throw'`, or substitutes `generic.replacement` in `failureMode: 'redact'`).
+
+---
+
+## 6. Custom Regular Expressions (`customPatterns`)
+
+Apply additional `RegExp` rules to standalone string values, `maskText()`, and unwrapped values inside nested fields:
+
+```typescript
+const maskora = createMaskora({
+  customPatterns: [
+    {
+      name: 'employeeCode',
+      pattern: /\bEMP-\d{5}\b/g,
+      replacement: '[EMP]',
+    },
+    {
+      name: 'internalTicket',
+      pattern: /\bSEC-[A-Z0-9]{6}\b/,
+      // Omitting `replacement` uses configured `strategies.generic.replacement`
+    },
+  ],
+});
+```
+
+Safety behavior:
+
+- Maskora copies each pattern's `source` and `flags` internally, resetting `lastIndex` safely so your original `RegExp` instance is never mutated.
+- Zero-length regex matches are skipped cleanly to prevent infinite loops.
+- Always avoid catastrophic backtracking patterns (e.g. `(a+)+`).
+
+---
+
+## 7. Resource Limits (`limits`)
+
+Protect your event loop and heap against adversarial payloads:
+
+| Limit Option             | Default   | Minimum | Behavior When Exceeded                                 |
+| ------------------------ | --------- | ------: | ------------------------------------------------------ |
+| `limits.maxDepth`        | `64`      |     `1` | Nested nodes beyond depth emit `generic.replacement`   |
+| `limits.maxNodes`        | `10_000`  |     `1` | Subsequent container nodes emit `generic.replacement`  |
+| `limits.maxStringLength` | `100_000` |     `1` | Oversized strings return `generic.replacement`         |
+| `limits.maxArrayLength`  | `5_000`   |     `0` | Stops allocating/iterating excess tail elements safely |
+
+Legacy top-level aliases `maxDepth` and `maxInputLength` are supported for Phase 1/2 compatibility, but specifying **both** `maxDepth` and `limits.maxDepth` (or `maxInputLength` and `limits.maxStringLength`) throws `MaskoraConfigurationError`.
+
+---
+
+## 8. Precedence & Strategy Priority
+
+When inspecting an object property `(key, value)`:
+
+1. **`customStrategies` (by normalized `key`):** Highest priority. If matched, executed directly on `value`.
+2. **Custom `sensitiveKeys` (by normalized `key`):** Masks primitives via `generic.replacement` (or masks sensitive containers recursively while keeping `generic` context for children).
+3. **Built-in key/header category (`matchSensitiveKey`):** Applies the category strategy (`password`, `email`, `phone`, `token`, `creditCard`, or `generic` for `secret` / `apiCredential` / `paymentSecret` / `identity`).
+4. **Value & format detectors (when no key rule matched):** Applies enabled value checks (`jwt`, `email`, `creditCard`, `phone`, `url`, `connectionString`, `apiKey`, `jsonString`, `text`) plus `customPatterns`.
+
+---
+
+## 9. Configuration Validation, Immutability & Multiple Instances
+
+- **Strict validation:** `createMaskora()` rejects non-plain `options`, getter properties inside `options`, unknown option names (catching typos early), and reserved prototype keys (`__proto__`, `constructor`, `prototype`) with `MaskoraConfigurationError`.
+- **Immutability:** Caller-owned `options` objects, arrays (`sensitiveKeys`), and `RegExp` instances are neither mutated nor frozen; Maskora freezes its internal resolved snapshot.
+- **Multiple instances:** Every `createMaskora()` call creates a completely isolated instance with its own per-instance `WeakMap` key-rule cache (`512` short keys max) and independent settings—ideal for multi-tenant policies or stricter public vs internal logging levels:
+
+```typescript
+const publicApiMaskora = createMaskora({
+  failureMode: 'redact',
+  limits: { maxDepth: 20, maxNodes: 2_000, maxStringLength: 16_384 },
+});
+
+const internalAuditMaskora = createMaskora({
+  sensitiveKeys: ['salary'],
+  strategies: { email: { visibleLocalCharacters: 2 } },
+});
+```

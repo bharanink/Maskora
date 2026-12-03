@@ -2,58 +2,80 @@
 
 > **Protect Sensitive Data. Simplify Development.**
 
-> **Project Status: Early Development (Phase 10 — Comprehensive Testing)**
-> Maskora (`v0.1.0`) is an open-source, zero-dependency data masking and redaction library for Node.js and TypeScript. It is currently in active development and has **not** yet been published to npm.
+> **Project Status: Early Development (Pre-Release `v0.1.0`)**
+> Maskora is an open-source, zero-dependency sensitive-data masking and redaction library for Node.js and TypeScript. It is currently under active development and has **not** yet been published to npm.
 
 ---
 
-## 1. What Is Maskora?
+## 1. What Is Maskora & What Problem It Solves
 
-Maskora is a lightweight developer-focused utility that detects and masks sensitive information in JavaScript objects, arrays, strings, errors, HTTP requests, and log arguments—before those values reach application logs, debugging tools, or monitoring pipelines.
+Application logs, error reporters, request tracers, and debugging tools routinely serialize objects, HTTP requests, `Error` instances, and plain strings. When passwords, `Authorization` headers, cookies, API keys, JWT-shaped tokens, emails, phone numbers, payment cards, or database credentials appear inside those payloads, they can leak into log aggregators and monitoring dashboards.
 
-## 2. Why Developers Need It
-
-Application logs, error reporters, and request tracers frequently capture `req.body`, `headers`, `Error` objects, or serialized payloads containing passwords, `Authorization` headers, API keys, JWT-shaped tokens, emails, phone numbers, credit card numbers, or database connection strings. Maskora provides an immutable, fail-closed defensive layer around logging and HTTP workflows without altering your original application data.
-
-> **Important Security Note:** Maskora uses best-effort explicit key rules and recognizable structural patterns. It does **not** detect every possible secret format automatically, and does not replace secret management, access controls, encryption, or secure coding practices.
+Maskora solves this by accepting JavaScript values—objects, arrays, strings, `Map`, `Set`, `URL`, `Headers`, typed buffers, and `Error` objects—and returning a deeply sanitized copy without mutating the original application data.
 
 ---
 
-## 3. Installation (Pre-Release Placeholder)
+## 2. Key Features
 
-Maskora requires **Node.js >= 18.0.0** and has **zero mandatory runtime dependencies**. Once published to npm:
+- **Zero mandatory runtime dependencies:** Lightweight library targeting **Node.js >= 18.0.0**.
+- **Strict immutability:** Never modifies caller objects, arrays, headers, or requests in place.
+- **Built-in key normalization:** Recognizes sensitive keys across `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, uppercase, HTTP headers, and URL query parameters while avoiding false positives such as `hasPassword` or `passwordCount`.
+- **Advanced format & value detection:** Detects emails, formatted/contextual phone numbers, structural JWT-like tokens, Luhn-validated credit card numbers, recognizable API-key prefixes, Bearer tokens, PEM private keys, database connection strings, URL query credentials, and serialized JSON blobs.
+- **Configurable engine (`createMaskora`):** Add custom `sensitiveKeys`, custom masking formatters (`strategies` and `customStrategies`), custom `RegExp` rules (`customPatterns`), `detectors` toggles, `limits`, `failureMode`, and `onError` callbacks.
+- **Logger & HTTP framework integrations:** Optional subpaths for `maskora/pino`, `maskora/winston`, `maskora/console`, `maskora/express`, `maskora/fastify`, and `maskora/nestjs`.
+- **Security hardening:** Iterative traversal (no recursion stack overflow), circular reference replacement (`"[Circular]"`), accessor/getter skipping (except verified native `Error.stack`), prototype-pollution defense, bounded regex handling, and fail-closed `MaskoraError` handling.
+- **Dual ESM & CommonJS + TypeScript:** Ships `.js`, `.cjs`, `.d.ts`, and `.d.cts` entry points for every subpath.
+
+---
+
+## 3. Requirements & Installation
+
+- **Node.js:** `>= 18.0.0` (verified across Node.js `18`, `20`, and `22` LTS in CI)
+- **TypeScript (optional):** `>= 5.0` recommended for strict declaration support
+
+Once published to npm, install the core package with:
 
 ```bash
 npm install maskora
 ```
 
-Install only the optional logger or framework peer packages your project uses:
+Install only the optional logger or framework peer packages your application uses:
 
 ```bash
-# Optional logger adapters
+# Optional logger integrations
 npm install pino
 npm install winston
 
-# Optional HTTP framework adapters
+# Optional HTTP framework integrations
 npm install express
 npm install fastify
 npm install @nestjs/common @nestjs/core reflect-metadata rxjs
 ```
 
+> **Note:** While pre-release development continues on GitHub (`v0.1.0`), build locally from source with `npm install && npm run build`. See [docs/installation.md](./docs/installation.md) for subpath exports and local setup details.
+
 ---
 
 ## 4. Quick Start
 
-```typescript
-import { mask, maskText, createMaskora } from 'maskora';
+### JavaScript (ESM & CommonJS)
 
-// 1. Default zero-configuration object masking
-const safeUser = mask({
+```javascript
+// ESM (`import`)
+import { mask, maskText } from 'maskora';
+
+// Or CommonJS (`require`):
+// const { mask, maskText } = require('maskora');
+
+const userPayload = {
   name: 'Arun',
   email: 'arun@example.com',
   password: 'example-only-password',
   accessToken: 'tok_sample_123',
-});
+};
+
+const safePayload = mask(userPayload);
+console.log(safePayload);
 // {
 //   name: 'Arun',
 //   email: 'a***@example.com',
@@ -61,64 +83,84 @@ const safeUser = mask({
 //   accessToken: '[REDACTED]'
 // }
 
-// 2. Standalone text masking
+// Original object is untouched:
+console.log(userPayload.password); // 'example-only-password'
+
+// Standalone text masking:
 const safeMessage = maskText('Login failed for john@example.com with password mySecret123');
+console.log(safeMessage);
 // "Login failed for j***@example.com with password [REDACTED]"
+```
 
-// 3. Configured reusable instance
-const maskora = createMaskora({
-  sensitiveKeys: ['employeeId', 'salary'],
+### TypeScript
+
+```typescript
+import { createMaskora, mask, type MaskedError, type MaskoraOptions } from 'maskora';
+
+interface LoginInput {
+  email: string;
+  password: string;
+  employeeId: string;
+  rememberMe: boolean;
+}
+
+const safeDefault = mask({
+  email: 'arun@example.com',
+  password: 'example-only-password',
 });
-const safeRecord = maskora.mask({ employeeId: 'EMP-10234', role: 'engineer' });
+
+const options: MaskoraOptions = {
+  sensitiveKeys: ['employeeId'],
+  strategies: {
+    email: { visibleLocalCharacters: 2 },
+    password: { replacement: '[HIDDEN]' },
+  },
+};
+
+const appMaskora = createMaskora(options);
+
+const safeInput: LoginInput = appMaskora.mask({
+  email: 'arun@example.com',
+  password: 'example-only-password',
+  employeeId: 'EMP-10234',
+  rememberMe: true,
+});
+// { email: 'ar***@example.com', password: '[HIDDEN]', employeeId: '[REDACTED]', rememberMe: true }
+
+const safeError: MaskedError = appMaskora.mask(new Error('Auth failed for arun@example.com'));
 ```
 
 ---
 
-## 5. Basic Masking & Instance Utilities
+## 5. Configuration, Custom Keys & Custom Strategies
 
-A `createMaskora()` instance stays immutable after creation and provides:
-
-- `maskora.mask(data)` — Returns a deeply sanitized copy without mutating `data`. Converts `Error` instances into `MaskedError` plain objects and replaces cycles with `"[Circular]"`.
-- `maskora.maskText(text)` — Masks sensitive tokens inside URLs, connection strings, serialized JSON, key-value pairs, and prose.
-- `maskora.isSensitiveKey(key)` — Safely checks whether a key, header, or query parameter is treated as sensitive.
-- `maskora.getConfiguration()` — Returns a frozen, sanitized configuration summary (no callbacks, raw key lists, or regex bodies).
-- `maskora.diagnostics()` — Returns a read-only `MaskoraDiagnostics` snapshot (`version`, `activeDetectors`, rule counts, `limits`, `failureMode`).
-
----
-
-## 6. Custom Configuration
-
-### Default Configuration
+Create reusable, immutable instances with `createMaskora(options)`:
 
 ```typescript
-const maskora = createMaskora();
-```
+import { createMaskora } from 'maskora';
 
-### Custom Sensitive Keys
-
-```typescript
 const maskora = createMaskora({
+  // 1. Custom field names, headers, or query params
   sensitiveKeys: ['employeeId', 'customerReference', 'transactionPin'],
-});
-```
 
-### Custom Replacement Strategies
-
-```typescript
-const maskora = createMaskora({
+  // 2. Built-in strategy formatting overrides
   strategies: {
     password: { replacement: '[HIDDEN]' },
     token: { replacement: '[TOKEN REDACTED]' },
     email: { visibleLocalCharacters: 2 },
     phone: { visibleLastDigits: 4 },
+    creditCard: { visibleLastDigits: 4 },
   },
-});
-```
 
-### Detector Configuration
+  // 3. Field-specific custom strategy callbacks
+  customStrategies: {
+    salary: (value) => (typeof value === 'number' ? '[COMPENSATION REDACTED]' : '[REDACTED]'),
+  },
 
-```typescript
-const maskora = createMaskora({
+  // 4. Custom RegExp value/text patterns
+  customPatterns: [{ name: 'employeeCode', pattern: /\bEMP-\d{5}\b/g, replacement: '[EMP]' }],
+
+  // 5. Built-in value/format detector toggles
   detectors: {
     email: true,
     phone: true,
@@ -132,117 +174,77 @@ const maskora = createMaskora({
 });
 ```
 
-### Combined Configuration
+Instance helpers exposed on `maskora`:
 
-```typescript
-import { createMaskora, type MaskoraOptions } from 'maskora';
+- `maskora.mask(data)` — Deeply masks objects, arrays, `Map`, `Set`, `URL`, `Headers`, typed buffers, and `Error` instances.
+- `maskora.maskText(text)` — Masks sensitive secrets inside strings, URLs, connection strings, serialized JSON, and key-value text.
+- `maskora.isSensitiveKey(key)` — Checks whether a key, HTTP header, or query param matches built-in rules, `sensitiveKeys`, or `customStrategies`.
+- `maskora.getConfiguration()` — Returns a frozen, sanitized configuration summary.
+- `maskora.diagnostics()` — Returns a frozen `MaskoraDiagnostics` summary (`version`, `activeDetectors`, rule counts, `limits`, `failureMode`, `hasErrorHandler`).
 
-const options: MaskoraOptions = {
-  sensitiveKeys: ['employeeId', 'internalToken'],
-  failureMode: 'redact',
-  limits: { maxDepth: 32, maxNodes: 5_000, maxStringLength: 32_768, maxArrayLength: 1_000 },
-  detectors: { email: true, phone: true, jwt: true, creditCard: true },
-  strategies: {
-    password: { replacement: '[HIDDEN]' },
-    token: { replacement: '[TOKEN REDACTED]' },
-  },
-  customPatterns: [{ name: 'employeeCode', pattern: /\bEMP-\d{5}\b/g, replacement: '[EMP]' }],
-};
-
-const maskora = createMaskora(options);
-```
-
-See [docs/configuration.md](./docs/configuration.md) for the complete option reference.
+See [docs/configuration.md](./docs/configuration.md) and [docs/masking-strategies.md](./docs/masking-strategies.md) for full details.
 
 ---
 
-## 7. Sensitive Key Detection
+## 6. Value-Based & Structural Detection
 
-Detects built-in categories (`password`, `email`, `phone`, `token`, `secret`, `apiCredential`, `creditCard`, `paymentSecret`, `identity`) and custom `sensitiveKeys` across `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, and uppercase keys, HTTP headers (`Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`), and URL query parameters—while guarding against false positives like `hasPassword`, `passwordCount`, or `Cookie-Consent`.
+Even when a property key is generic (such as `note`, `message`, or `payload`), Maskora applies built-in structural detectors when enabled:
 
----
+- **Emails & Formatted/Contextual Phones:** Detects email addresses, formatted phone numbers (`+1-555-123-4567`), and contextual phones (`"Call me at 9876543210"`), while ignoring context-free bare numbers.
+- **Credit Cards:** Uses formatting validation and Luhn checksums (`isCreditCardValue` logic) to reduce false positives on order IDs.
+- **JWT-Shaped Tokens & API Keys:** Detects structural 3-part base64url JWT strings (format check only—does not verify signatures), `Bearer` tokens, PEM private keys (`-----BEGIN ... PRIVATE KEY-----`), and common prefixes (`sk_live_...`, `sk-...`, `ghp_...`, `AKIA...`, `xoxb-...`, `AIza...`).
+- **URLs, Connection Strings & Serialized JSON:** Masks passwords in database URIs (`postgres://`, `mongodb://`, `redis://`, `mysql://`, etc.), sensitive URL query parameters, and `{...}` / `[...]` JSON strings cleanly.
 
-## 8. Value-Based Detection
-
-- **Emails, Phones & Credit Cards:** Best-effort value detection, formatting-aware phone detection (ignoring context-free numbers), and Luhn-validated card numbers.
-- **JWT-Shaped Tokens & API Keys:** Structural 3-part base64url JWT detection (not cryptographic verification), Bearer tokens, PEM private-key blocks, and recognizable key prefixes (`sk_live_...`, `sk-...`, `ghp_...`, `AKIA...`, `xoxb-...`, `AIza...`).
-- **URLs, Connection Strings & Serialized JSON:** Masks passwords in database URIs (`mongodb`, `postgres`, `mysql`, `redis`, `amqp`, etc.), sensitive URL query parameters, and `{...}` / `[...]` JSON payloads safely without prototype pollution.
-- **Errors:** Sanitizes `Error.message`, native `Error.stack` frames, `cause`, and own properties without invoking custom getters.
+See [docs/detection.md](./docs/detection.md) for all detection rules, false-positive guards, and limitations.
 
 ---
 
-## 9. Logger Integrations
+## 7. Logger & Framework Integrations
 
-- **Pino (`maskora/pino`):** [`createMaskoraPino(logger, { maskora? })`](./docs/integrations/pino.md)
-- **Winston (`maskora/winston`):** [`createMaskoraWinston(logger, { maskora? })`](./docs/integrations/winston.md)
-- **Node.js Console (`maskora/console`):** Opt-in [`createMaskoraConsole({ maskora?, target? })`](./docs/integrations/console.md) (never patches `globalThis.console`)
+- **Loggers:**
+  - [Pino (`maskora/pino`)](./docs/integrations/pino.md) — `createMaskoraPino(logger, { maskora? })`
+  - [Winston (`maskora/winston`)](./docs/integrations/winston.md) — `createMaskoraWinston(logger, { maskora? })`
+  - [Node.js Console (`maskora/console`)](./docs/integrations/console.md) — opt-in `createMaskoraConsole({ maskora?, target? })` (never patches `globalThis.console`)
+- **HTTP Frameworks:**
+  - [Express (`maskora/express`)](./docs/integrations/express.md) — `maskoraExpress({ maskora?, replaceRequest? })` attaches `req.maskora`
+  - [Fastify (`maskora/fastify`)](./docs/integrations/fastify.md) — `maskoraFastify` decorates `request.maskora` in `preHandler`
+  - [NestJS (`maskora/nestjs`)](./docs/integrations/nestjs.md) — `MaskoraModule`, `MaskoraInterceptor`, `MaskoraService`
 
-> Wrapped loggers only protect calls sent through the wrapper (`safeLogger`); direct calls to unwrapped loggers or `console.log` are never intercepted.
-
----
-
-## 10. Framework Integrations
-
-- **Express (`maskora/express`):** [`maskoraExpress({ maskora?, replaceRequest? })`](./docs/integrations/express.md) attaches `req.maskora` with lazy route-param support.
-- **Fastify (`maskora/fastify`):** [`maskoraFastify`](./docs/integrations/fastify.md) decorates `request.maskora` inside `preHandler` with plugin encapsulation support.
-- **NestJS (`maskora/nestjs`):** [`MaskoraModule`, `MaskoraInterceptor`, `MaskoraService`](./docs/integrations/nestjs.md) with response masking disabled by default (`maskResponse: false`).
-
-> Always log `request.maskora` rather than raw `req.body` or `req.headers` unless `replaceRequest: true` is intentionally configured.
+> **Opt-In Security Boundary:** Wrapped loggers only mask calls made through `safeLogger`, and Express/Fastify/NestJS leave `req.body` and `req.headers` untouched unless `replaceRequest: true` is configured. Direct calls to `console.log()` or logging raw `req.body` bypass Maskora.
 
 ---
 
-## 11. Security Features
+## 8. Security Limitations & Performance Considerations
 
-- **Typed Error Hierarchy:** `MaskoraConfigurationError`, `MaskoraMaskingError`, and `MaskoraIntegrationError` all extend `MaskoraError` with actionable messages and zero leaked secret values.
-- **Fail-Closed & Non-Mutation:** Never mutates inputs; never invokes getter properties (except V8's verified native `Error.stack`); prevents `__proto__` prototype pollution; protects against ReDoS and unbounded recursion/node/array/string bombs via `limits`.
-- **Docs:** [Threat Model](./docs/security/threat-model.md) · [Security Guidelines](./docs/security/security-guidelines.md)
+- **Not a catch-all secret detector:** Pattern matching cannot detect every custom token, arbitrary high-entropy string, or unrecognized field name. Register application-specific fields via `sensitiveKeys` or `customPatterns`.
+- **No automatic global interception:** Maskora never monkey-patches `console.log`, `Error`, or framework internals behind the scenes.
+- **Synchronous execution with resource limits:** Traversal and masking run synchronously within configurable safety bounds (`maxDepth: 64`, `maxNodes: 10_000`, `maxStringLength: 100_000`, `maxArrayLength: 5_000`). Oversized inputs truncate fail-closed to `'[REDACTED]'`.
+- **Error hierarchy:** Invalid options, hostile `Proxy` inspections, or throwing `customStrategies` produce sanitized `MaskoraError` subclasses (`MaskoraConfigurationError`, `MaskoraMaskingError`, `MaskoraIntegrationError`) containing no raw secrets.
 
----
-
-## 12. Performance
-
-Maskora uses closure-free iterative traversal, lazy cycle tracking, strictly bounded key/instance rule caches, precompiled pattern matching, zero-allocation Luhn/prefix scans, and fast logger/HTTP wrapper paths.
-
-- Run benchmarks locally: `npm run benchmark`
-- Inspect measured results, optimization details, and limitations:
-  [Benchmarks](./docs/performance/benchmarks.md) · [Optimization Guide](./docs/performance/optimization-guide.md) · [Performance Limitations](./docs/performance/performance-limitations.md)
+Read [docs/security.md](./docs/security.md) and [docs/performance.md](./docs/performance.md) for threat analysis, benchmark methodology, and tuning advice.
 
 ---
 
-## 13. TypeScript Support
-
-Supports both ESM (`import`) and CommonJS (`require`) with bundled `.d.ts` and `.d.cts` declaration files, JSDoc hover examples, strict `MaskoraOptions` autocomplete, and typed module augmentations for Express and Fastify requests. See [docs/typescript.md](./docs/typescript.md).
-
----
-
-## 14. Documentation & API Reference
+## 9. Documentation & Examples
 
 - [Getting Started](./docs/getting-started.md)
-- [Installation & Exports](./docs/installation.md)
-- [Configuration Guide](./docs/configuration.md)
+- [Installation & Subpath Exports](./docs/installation.md)
 - [API Reference](./docs/api-reference.md)
+- [Configuration Guide](./docs/configuration.md)
+- [Detection Guide](./docs/detection.md)
+- [Masking Strategies](./docs/masking-strategies.md)
+- [Security Guide](./docs/security.md) · [Threat Model](./docs/security/threat-model.md) · [Security Guidelines](./docs/security/security-guidelines.md)
+- [Performance & Benchmarks](./docs/performance.md) · [Detailed Benchmarks](./docs/performance/benchmarks.md)
 - [TypeScript Guide](./docs/typescript.md)
-- [Runnable Examples](./docs/examples.md)
-- [Testing & Verification Guide](./docs/testing.md)
-- [Security & Hardening](./docs/security.md)
-- [Benchmarks & Performance](./docs/performance/benchmarks.md)
-- [Troubleshooting](./docs/troubleshooting.md)
-- [Developer Guide](./docs/developer-guide.md)
+- [FAQ](./docs/faq.md) · [Troubleshooting](./docs/troubleshooting.md)
+- [Runnable Examples (`examples/`)](./examples/) · [Examples Index](./docs/examples.md)
+- [Testing Guide](./docs/testing.md) · [Developer Guide](./docs/developer-guide.md)
+- [Changelog](./CHANGELOG.md)
 
 ---
 
-## 15. Contributing
+## 10. Contributing, Security Reporting & License
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md) and [docs/developer-guide.md](./docs/developer-guide.md) for local setup, PR guidelines, and verification commands (`npm run check`, `npm run test:coverage`, `npm run test:security`, `npm run test:integration`, `npm run test:types`, `npm run examples:check`, `npm run build`).
-
----
-
-## 16. Security Reporting
-
-**Please do not report security vulnerabilities publicly.** Follow [SECURITY.md](./SECURITY.md) and [docs/security/vulnerability-reporting.md](./docs/security/vulnerability-reporting.md) to submit private reports via GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`).
-
----
-
-## 17. License
-
-[MIT](./LICENSE)
+- **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md) for branch naming, commit guidelines, pull request checks, and running `npm run check`.
+- **Vulnerability Reporting:** **Please do not report security vulnerabilities publicly.** Follow [SECURITY.md](./SECURITY.md) for coordinated private disclosure via GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`).
+- **License:** [MIT](./LICENSE)
