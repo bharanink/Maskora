@@ -6,6 +6,8 @@ export default tseslint.config(
   {
     ignores: [
       'dist/**',
+      'docs/.vitepress/dist/**',
+      'docs/.vitepress/cache/**',
       'node_modules/**',
       'coverage/**',
       'benchmarks/.cache/**',

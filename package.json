@@ -154,6 +154,10 @@
     "format:check": "prettier --check .",
     "examples:check": "node examples/verify.mjs",
     "benchmark": "node benchmarks/run.mjs",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs",
+    "docs:check": "node scripts/validate-docs-seo.mjs",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run build && npm test && npm run examples:check"
   },
   "devDependencies": {
@@ -175,6 +179,7 @@
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.19.0",
+    "vitepress": "^1.6.4",
     "vitest": "^2.1.8",
     "winston": "^3.19.0"
   }
