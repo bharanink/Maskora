@@ -5,6 +5,7 @@ node_modules/
 dist/
 benchmarks/.cache/
 examples/.cache/
+.consumer-test-*/
 
 # Test & coverage
 coverage/

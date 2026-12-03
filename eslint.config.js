@@ -10,6 +10,7 @@ export default tseslint.config(
       'coverage/**',
       'benchmarks/.cache/**',
       'examples/.cache/**',
+      '.consumer-test-*/**',
     ],
   },
   js.configs.recommended,
