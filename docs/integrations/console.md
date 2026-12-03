@@ -1,3 +1,8 @@
+---
+title: Node.js Console Masking Wrapper
+description: Use opt-in createMaskoraConsole from maskora/console to mask sensitive arguments before writing to Node.js console.
+---
+
 # Node.js Console Integration (`maskora/console`)
 
 `createMaskoraConsole` creates a dedicated, opt-in safe wrapper around Node.js `console` (or a custom console-like target) without mutating `globalThis.console`.

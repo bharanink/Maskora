@@ -1,3 +1,8 @@
+---
+title: Fastify Sensitive Data Masking
+description: Decorate Fastify requests with masked body, headers, query, and params via maskora/fastify with plugin encapsulation support.
+---
+
 # Fastify Integration (`maskora/fastify`)
 
 `maskoraFastify` is a Fastify plugin that registers a `preHandler` hook decorating incoming requests with `request.maskora` (`{ body, headers, query, params }`) without modifying original request fields by default.

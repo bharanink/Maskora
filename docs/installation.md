@@ -1,3 +1,8 @@
+---
+title: Installation & Subpath Exports
+description: Install Maskora in Node.js 18+, CommonJS, ESM, and TypeScript projects with zero mandatory runtime dependencies and optional logger/framework subpaths.
+---
+
 # Installation & Package Exports
 
 > **Pre-Release Notice:** Maskora (`v0.1.0`) is currently in active pre-release development and has **not** yet been published to the npm registry. The installation commands below reflect the published package layout defined in `package.json`.
@@ -42,7 +47,7 @@ npm install @nestjs/common @nestjs/core reflect-metadata rxjs
 
 ## 3. Package Subpath Exports
 
-Every import path below is explicitly declared in [`package.json`](../package.json):
+Every import path below is explicitly declared in [`package.json`](https://github.com/bharanink/Maskora/blob/main/package.json):
 
 | Subpath Import    | Exported Symbols                                                                                           | ESM File            | CJS File             | Optional Peer Version Requirements          |
 | ----------------- | ---------------------------------------------------------------------------------------------------------- | ------------------- | -------------------- | ------------------------------------------- |

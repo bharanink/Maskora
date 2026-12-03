@@ -1,3 +1,8 @@
+---
+title: TypeScript Guide
+description: Use Maskora with strict TypeScript, generics, MaskedError, and typed Express and Fastify request augmentations.
+---
+
 # TypeScript Support
 
 Maskora is written in strict TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, `verbatimModuleSyntax: true`) and ships complete `.d.ts` (ESM) and `.d.cts` (CJS) declaration files for every entry point.

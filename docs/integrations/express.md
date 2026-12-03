@@ -1,3 +1,8 @@
+---
+title: Express Request Data Masking
+description: Sanitize Express request bodies, headers, query strings, and route params on req.maskora without mutating original requests.
+---
+
 # Express.js Integration (`maskora/express`)
 
 `maskoraExpress` is an Express middleware that attaches sanitized copies of request `body`, `headers`, `query`, and `params` to `req.maskora` without mutating the original Express request by default.

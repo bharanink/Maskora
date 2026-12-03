@@ -225,15 +225,18 @@ Read [docs/security.md](./docs/security.md) and [docs/performance.md](./docs/per
 
 ---
 
-## 9. Documentation & Examples
+## 9. Official Website & Documentation
 
+- **Documentation Website (GitHub Pages):** https://bharanink.github.io/Maskora/ _(deploys from `main` via GitHub Actions)_
 - [Getting Started](./docs/getting-started.md)
 - [Installation & Subpath Exports](./docs/installation.md)
 - [API Reference](./docs/api-reference.md)
 - [Configuration Guide](./docs/configuration.md)
 - [Detection Guide](./docs/detection.md)
 - [Masking Strategies](./docs/masking-strategies.md)
-- [Security Guide](./docs/security.md) · [Threat Model](./docs/security/threat-model.md) · [Security Guidelines](./docs/security/security-guidelines.md)
+- **Logger & Framework Integration Guides:**
+  [Pino](./docs/integrations/pino.md) · [Winston](./docs/integrations/winston.md) · [Console](./docs/integrations/console.md) · [Express](./docs/integrations/express.md) · [Fastify](./docs/integrations/fastify.md) · [NestJS](./docs/integrations/nestjs.md)
+- [Security & Threat Model](./docs/security.md) · [Threat Model](./docs/security/threat-model.md) · [Security Guidelines](./docs/security/security-guidelines.md)
 - [Performance & Benchmarks](./docs/performance.md) · [Detailed Benchmarks](./docs/performance/benchmarks.md)
 - [TypeScript Guide](./docs/typescript.md)
 - [FAQ](./docs/faq.md) · [Troubleshooting](./docs/troubleshooting.md)

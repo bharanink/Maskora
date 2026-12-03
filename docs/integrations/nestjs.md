@@ -1,3 +1,8 @@
+---
+title: NestJS Data Masking Module & Interceptor
+description: Integrate Maskora into NestJS with MaskoraModule, MaskoraService DI, and MaskoraInterceptor for sanitized request logging.
+---
+
 # NestJS Integration (`maskora/nestjs`)
 
 `maskora/nestjs` integrates Maskora into NestJS dependency injection and HTTP request pipelines via `MaskoraModule`, `MaskoraInterceptor`, `MaskoraService`, `MASKORA_INSTANCE`, and `MASKORA_OPTIONS`.

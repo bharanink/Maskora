@@ -1,3 +1,8 @@
+---
+title: Sensitive Data Detection Guide
+description: How Maskora detects passwords, emails, formatted phones, JWT-shaped tokens, Luhn-valid credit cards, API keys, URLs, and connection strings.
+---
+
 # Detection Guide
 
 Maskora detects sensitive data using two complementary mechanisms: **key-based rules** (property names, HTTP headers, query parameters, key-value phrases) and **value/format detectors** (pattern and checksum inspection).

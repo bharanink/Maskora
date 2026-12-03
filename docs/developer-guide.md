@@ -1,3 +1,8 @@
+---
+title: Developer Guide
+description: Repository scripts, dual ESM/CJS distribution layout, and internal architecture notes for Maskora maintainers.
+---
+
 # Developer Guide
 
 ## 1. Local Setup

@@ -1,3 +1,8 @@
+---
+title: Performance Optimization Guide
+description: Internal architectural optimizations, bounded caching rules, instance reuse patterns, and streaming evaluation for Maskora.
+---
+
 # Maskora Optimization Guide
 
 ## 1. Key Phase 8 Optimizations

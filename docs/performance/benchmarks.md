@@ -1,3 +1,8 @@
+---
+title: Detailed Benchmarks & Phase 8 Results
+description: Phase 8 benchmark methodology, dataset specifications, before-and-after throughput, latency, and heap deltas for Maskora.
+---
+
 # Maskora Benchmarks & Performance Results
 
 > **Related Verification:** For performance regression guards (`tests/performance/`) and the full verification suite across supported Node.js LTS versions (`18`, `20`, `22`), see [docs/testing.md](../testing.md).

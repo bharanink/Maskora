@@ -1,3 +1,8 @@
+---
+title: Masking Strategies & Custom Redaction
+description: Format redacted passwords, emails, phone numbers, credit cards, and tokens using Maskora built-in strategies and safe custom callbacks.
+---
+
 # Masking Strategies
 
 Maskora applies category-specific formatting rules so sanitized output hides raw secrets while remaining useful for debugging and support teams.

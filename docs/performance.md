@@ -1,3 +1,8 @@
+---
+title: Performance & Benchmarks
+description: Understand Maskora execution model, bounded key caches, Phase 8 micro-benchmark measurements, and Node.js memory tuning.
+---
+
 # Performance & Benchmarks
 
 Maskora is engineered for low-overhead synchronous masking on Node.js (`>= 18.0.0`). This page explains how Maskora processes payloads, summarizes measured Phase 8 benchmark results, and gives tuning recommendations for latency-sensitive services.

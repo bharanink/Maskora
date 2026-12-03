@@ -1,3 +1,8 @@
+---
+title: Threat Model
+description: Trust boundaries, adversarial scenarios A through F, security mitigations, and residual risks in Maskora.
+---
+
 # Maskora Security Threat Model
 
 ## 1. Scope & Purpose

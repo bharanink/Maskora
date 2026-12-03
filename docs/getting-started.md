@@ -1,3 +1,8 @@
+---
+title: Getting Started with Maskora | Node.js Data Masking Guide
+description: Learn how to mask sensitive data in Node.js and TypeScript applications using Maskora without mutating original objects.
+---
+
 # Getting Started with Maskora
 
 > **Protect Sensitive Data. Simplify Development.**

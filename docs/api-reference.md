@@ -1,6 +1,11 @@
+---
+title: API Reference
+description: Complete public API reference for mask(), maskText(), createMaskora(), MaskoraInstance diagnostics, constants, and typed MaskoraError classes.
+---
+
 # Core API Reference
 
-This reference documents every public symbol exported by [`maskora`](../src/index.ts) and links to the optional integration subpaths. Internal helper modules (`src/core/traversal.ts`, `src/core/rules.ts`, `src/core/validator.ts`, `src/detectors/*`) are private implementation details and are not part of the supported public API.
+This reference documents every public symbol exported by [`maskora`](https://github.com/bharanink/Maskora/blob/main/src/index.ts) and links to the optional integration subpaths. Internal helper modules (`src/core/traversal.ts`, `src/core/rules.ts`, `src/core/validator.ts`, `src/detectors/*`) are private implementation details and are not part of the supported public API.
 
 ---
 

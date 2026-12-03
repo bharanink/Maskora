@@ -1,14 +1,19 @@
+---
+title: Security & Threat Model
+description: Learn how Maskora defends against prototype pollution, unsafe getters, resource exhaustion, and masking failures—and understand its trust boundaries.
+---
+
 # Security & Hardening Guide
 
 Maskora is designed as a defensive, fail-closed data sanitization layer for Node.js and TypeScript applications. This page summarizes the security controls built into Maskora and what developers remain responsible for.
 
 For detailed analysis, see:
 
-- [Security Policy (`SECURITY.md`)](../SECURITY.md)
+- [Security Policy (`SECURITY.md`)](https://github.com/bharanink/Maskora/blob/main/SECURITY.md)
 - [Threat Model (Scenarios A–F)](./security/threat-model.md)
 - [Production Security Guidelines](./security/security-guidelines.md)
 - [Vulnerability Reporting Guide](./security/vulnerability-reporting.md)
-- [Security Regression Suite (`tests/security/`)](../tests/security/)
+- [Security Regression Suite (`tests/security/`)](https://github.com/bharanink/Maskora/tree/main/tests/security)
 
 ---
 
@@ -75,4 +80,4 @@ For detailed analysis, see:
 
 ## 4. Responsible Vulnerability Reporting
 
-**Please do not report security vulnerabilities in public GitHub issues or pull requests.** Follow [SECURITY.md](../SECURITY.md) to submit private reports via GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`) using synthetic data only.
+**Please do not report security vulnerabilities in public GitHub issues or pull requests.** Follow [SECURITY.md](https://github.com/bharanink/Maskora/blob/main/SECURITY.md) to submit private reports via GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`) using synthetic data only.

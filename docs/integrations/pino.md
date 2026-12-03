@@ -1,3 +1,8 @@
+---
+title: Pino Sensitive Data Redaction
+description: Mask sensitive fields, errors, and child logger bindings in Pino before structured JSON logs are emitted using maskora/pino.
+---
+
 # Pino Integration (`maskora/pino`)
 
 `createMaskoraPino` wraps a Pino logger instance so structured log objects, log messages, format arguments, `Error` instances, and `child()` bindings are masked before Pino serializes them.

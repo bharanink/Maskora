@@ -1,3 +1,8 @@
+---
+title: Production Security Guidelines
+description: Configure Maskora resource limits, fail-closed policies, prototype-pollution protections, custom patterns, and safe integrations in production.
+---
+
 # Maskora Security Guidelines
 
 ## 1. Fail-Closed Behavior

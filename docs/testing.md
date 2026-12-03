@@ -1,3 +1,8 @@
+---
+title: Testing & Verification Guide
+description: Run Maskora unit, traversal, detector, logger/framework integration, security, TypeScript, and consumer compatibility tests.
+---
+
 # Testing & Verification Guide
 
 Maskora maintains comprehensive unit, traversal, detection, strategy, integration, security, performance, TypeScript, and installed-consumer compatibility suites using **Vitest** (`v2.1.x`) and `@vitest/coverage-v8`.

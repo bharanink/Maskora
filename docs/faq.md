@@ -1,3 +1,8 @@
+---
+title: Frequently Asked Questions
+description: Answers to common questions about Maskora immutability, JWT structural checks, credit card Luhn detection, TypeScript, and integrations.
+---
+
 # Frequently Asked Questions (FAQ)
 
 ## What is data masking?
@@ -63,4 +68,4 @@ Maskora (`v0.1.0`) is currently in **pre-release** development and has not yet b
 
 ## How do I report a security vulnerability?
 
-**Do not open public GitHub issues or pull requests for security vulnerabilities.** Report privately through GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`) following [SECURITY.md](../SECURITY.md).
+**Do not open public GitHub issues or pull requests for security vulnerabilities.** Report privately through GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`) following [SECURITY.md](https://github.com/bharanink/Maskora/blob/main/SECURITY.md).

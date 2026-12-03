@@ -1,3 +1,8 @@
+---
+title: Winston Sensitive Data Masking
+description: Redact passwords, tokens, and PII in Winston metadata, log entries, Errors, and child loggers with maskora/winston.
+---
+
 # Winston Integration (`maskora/winston`)
 
 `createMaskoraWinston` wraps an existing Winston logger so messages, metadata objects, splat arguments, `Error` objects, and `child()` bindings are masked before reaching Winston formats and transports.

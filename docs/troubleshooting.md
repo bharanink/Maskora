@@ -1,3 +1,8 @@
+---
+title: Troubleshooting Guide
+description: Resolve package export resolution, configuration validation, custom strategy failures, and unwrapped logger bypass issues in Maskora.
+---
+
 # Troubleshooting
 
 ## 1. Installation & Module Resolution Errors

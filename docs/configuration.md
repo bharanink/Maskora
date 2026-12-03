@@ -1,3 +1,8 @@
+---
+title: Configuration Guide
+description: Configure Maskora custom sensitive keys, masking strategies, custom RegExp patterns, resource limits, and fail-closed failure modes.
+---
+
 # Configuration Guide
 
 Use `createMaskora(options)` to customize sensitive field names, detectors, masking strategies, custom patterns, resource bounds, and failure behavior.

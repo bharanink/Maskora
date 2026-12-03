@@ -1,3 +1,8 @@
+---
+title: Performance Limitations
+description: Synchronous execution trade-offs, large free-text scanning cost, JSON parsing overhead, custom regex risks, and memory considerations.
+---
+
 # Maskora Performance Limitations
 
 Understanding Maskora's performance boundaries helps avoid surprises in latency-critical or high-volume Node.js services:
