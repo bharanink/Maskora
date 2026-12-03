@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bharanink.github.io/Maskora/sitemap.xml
