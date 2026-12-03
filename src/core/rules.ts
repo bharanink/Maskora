@@ -69,6 +69,8 @@ const EXACT_SENSITIVE_KEY_MAP: ReadonlyMap<string, SensitiveCategory> = new Map<
   ['mobile', 'phone'],
   ['telephone', 'phone'],
   ['phone_number', 'phone'],
+  ['mobile_number', 'phone'],
+  ['telephone_number', 'phone'],
 
   // Tokens & session cookies
   ['token', 'token'],
@@ -121,7 +123,9 @@ const COMPOUND_SUFFIX_KEYS: ReadonlyMap<string, SensitiveCategory> = new Map<
   ['phone', 'phone'],
   ['phone_number', 'phone'],
   ['mobile', 'phone'],
+  ['mobile_number', 'phone'],
   ['telephone', 'phone'],
+  ['telephone_number', 'phone'],
   ['token', 'token'],
   ['access_token', 'token'],
   ['refresh_token', 'token'],
