@@ -1,16 +1,42 @@
 # Pino Integration (`maskora/pino`)
 
-`createMaskoraPino` wraps an existing Pino logger so objects, messages, format arguments, `Error` instances, and `child()` bindings are masked before reaching Pino.
+`createMaskoraPino` wraps a Pino logger instance so structured log objects, log messages, format arguments, `Error` instances, and `child()` bindings are masked before Pino serializes them.
 
-## Installation
+> **Important:** Wrapping a logger (`safeLogger`) does **not** automatically protect direct calls made to the original unwrapped `logger` or to unrelated `pino()` instances.
 
-`pino` is optional and not installed by Maskora as a runtime dependency:
+---
+
+## 1. Installation Requirements
+
+`pino` (`>= 8.0.0`) is an optional peer dependency:
 
 ```bash
 npm install maskora pino
 ```
 
-## Basic Usage
+---
+
+## 2. Import Statement
+
+### ESM / TypeScript
+
+```typescript
+import pino from 'pino';
+import { createMaskora } from 'maskora';
+import { createMaskoraPino } from 'maskora/pino';
+```
+
+### CommonJS
+
+```javascript
+const pino = require('pino');
+const { createMaskora } = require('maskora');
+const { createMaskoraPino } = require('maskora/pino');
+```
+
+---
+
+## 3. Basic Setup & Expected Output
 
 ```typescript
 import pino from 'pino';
@@ -18,41 +44,98 @@ import { createMaskora } from 'maskora';
 import { createMaskoraPino } from 'maskora/pino';
 
 const maskora = createMaskora();
-const logger = pino();
-const safeLogger = createMaskoraPino(logger, { maskora });
+const rawLogger = pino();
+const safeLogger = createMaskoraPino(rawLogger, { maskora });
 
 safeLogger.info(
   {
-    email: 'john@gmail.com',
-    password: 'secret123',
-    accessToken: 'abc123',
+    email: 'john@example.com',
+    password: 'example-only-password',
+    accessToken: 'tok_sample_123',
   },
   'User login',
 );
 ```
 
-## Child Loggers
+Expected Pino JSON output:
 
-`safeLogger.child(bindings, options?)` masks `bindings` before calling Pino's `child()` and wraps the returned child logger with the same Maskora configuration:
+```json
+{
+  "level": 30,
+  "msg": "User login",
+  "email": "j***@example.com",
+  "password": "********",
+  "accessToken": "[REDACTED]"
+}
+```
+
+---
+
+## 4. Configuration (`MaskoraPinoOptions`)
+
+Pass `{ maskora }` to share your application's `createMaskora()` rules, or omit options to use Maskora's default instance:
+
+```typescript
+const appMaskora = createMaskora({
+  sensitiveKeys: ['employeeId', 'tenantSecret'],
+  strategies: { password: { replacement: '[HIDDEN]' } },
+});
+
+const safeLogger = createMaskoraPino(rawLogger, { maskora: appMaskora });
+```
+
+---
+
+## 5. Nested Object Handling & Child Loggers
+
+Deep objects, arrays, and `safeLogger.child(bindings, options?)` metadata are masked recursively before forwarding to Pino. `child()` also wraps the returned child logger with the same `maskora` policy:
 
 ```typescript
 const childLogger = safeLogger.child({
-  service: 'payment-service',
-  apiKey: 'sk_example_123456789',
+  service: 'billing-service',
+  apiKey: 'sk_example_1234567890',
 });
 
-childLogger.warn({ phone: '9876543210' }, 'Payment retry');
+childLogger.warn(
+  {
+    customer: { email: 'buyer@example.com', phone: '9876543210' },
+  },
+  'Payment retry',
+);
 ```
 
-## Supported Methods
+---
+
+## 6. Multiple Logging Arguments & String Interpolation
+
+Both Pino argument shapes (`logger.info(obj, msg, ...args)` and `logger.info(msg, ...args)`) mask all arguments cleanly:
+
+```typescript
+safeLogger.info('Login failed for %s', 'john@example.com');
+// Message argument becomes 'j***@example.com' before Pino formats the message
+```
+
+---
+
+## 7. Error Handling
+
+- Top-level `Error` instances passed to `safeLogger.error(err, ...)` are converted into sanitized `Error` copies preserving `name`, masked `message`, sanitized `stack`, masked `cause`, and masked custom fields so Pino's `err` serializer emits clean logs without crashing.
+- If masking fails (`failureMode: 'throw'`) or an invalid logger target is passed, `createMaskoraPino` / logging throws a sanitized `MaskoraError` (`MaskoraIntegrationError` or `MaskoraMaskingError`) without logging unmasked arguments.
+- Calling `.child()` when the wrapped logger does not implement `.child()` throws `MaskoraIntegrationError`.
+
+---
+
+## 8. Supported Methods
 
 - `trace`, `debug`, `info`, `warn`, `error`, `fatal`
-- `silent` (exposed when present on the underlying logger)
+- `silent` (forwarded when defined on the underlying logger)
 - `child(bindings, options?)`
 - `level` (forwarded getter)
 
-## Limitations & Security Notes
+---
 
-- Only calls made through the wrapped `safeLogger` (or its wrapped children) are masked. Calling the original `logger` directly bypasses Maskora.
-- `createMaskoraPino` does not mutate the original Pino logger's methods and preserves `logger` as the `this` context.
-- Top-level `Error` arguments are converted into sanitized `Error` copies so Pino's `err` serializer preserves `name`, `message`, sanitized `stack`, and masked custom fields.
+## 9. Limitations & Troubleshooting
+
+- **Bypassing the wrapper:** Calling `rawLogger.info(...)` directly bypasses Maskora completely. Share `safeLogger` across modules rather than keeping references to `rawLogger`.
+- **Original logger untouched:** `createMaskoraPino` does not mutate `rawLogger`'s prototype or methods and preserves `rawLogger` as `this`.
+- **Invalid logger target:** Passing `null`, primitives, or an object missing standard Pino leveled methods throws `MaskoraIntegrationError`.

@@ -1,14 +1,42 @@
 # Fastify Integration (`maskora/fastify`)
 
-`maskoraFastify` is a Fastify plugin that decorates requests with `request.maskora` (`{ body, headers, query, params }`) during the `preHandler` hook without mutating original request properties by default.
+`maskoraFastify` is a Fastify plugin that registers a `preHandler` hook decorating incoming requests with `request.maskora` (`{ body, headers, query, params }`) without modifying original request fields by default.
 
-## Installation
+> **Important:** Decorating `request.maskora` does **not** automatically mask direct logs of `request.body` or `request.headers` unless `replaceRequest: true` is explicitly configured.
+
+---
+
+## 1. Installation Requirements
+
+`fastify` (`>= 4.0.0`) is an optional peer dependency:
 
 ```bash
 npm install maskora fastify
 ```
 
-## Basic Usage
+---
+
+## 2. Import Statement
+
+### ESM / TypeScript
+
+```typescript
+import Fastify from 'fastify';
+import { createMaskora } from 'maskora';
+import { maskoraFastify } from 'maskora/fastify';
+```
+
+### CommonJS
+
+```javascript
+const Fastify = require('fastify');
+const { createMaskora } = require('maskora');
+const { maskoraFastify } = require('maskora/fastify');
+```
+
+---
+
+## 3. Plugin Registration & Request Masking
 
 ```typescript
 import Fastify from 'fastify';
@@ -23,14 +51,32 @@ const maskora = createMaskora({
 await app.register(maskoraFastify, { maskora });
 
 app.post('/login', async (request) => {
-  request.log.info({ requestData: request.maskora?.body }, 'Login attempt');
-  return { message: 'Login successful' };
+  // Safe masked snapshot:
+  request.log.info(
+    {
+      body: request.maskora?.body,
+      headers: request.maskora?.headers,
+    },
+    'Login attempt',
+  );
+
+  // Original request.body remains unmasked for authentication
+  return { ok: true };
 });
 ```
 
-## Encapsulation
+Expected `request.maskora` properties:
 
-`maskoraFastify` uses Fastify's `skip-override` symbol so registering it on `app` applies across routes on `app`, while registering it inside a scoped plugin encapsulates it strictly within that scope:
+- `request.maskora.body`
+- `request.maskora.headers`
+- `request.maskora.query`
+- `request.maskora.params`
+
+---
+
+## 4. Plugin Encapsulation
+
+`maskoraFastify` includes Fastify's `skip-override` symbol so registering it at the root instance applies globally across your Fastify app, while registering inside an isolated plugin scope limits decoration cleanly or lets you supply per-scope configurations:
 
 ```typescript
 await app.register(async (adminScope) => {
@@ -39,16 +85,30 @@ await app.register(async (adminScope) => {
 });
 ```
 
-## Opt-In Request Replacement
+If `maskoraFastify` is registered in a parent/sibling context where `request.maskora` is already decorated, it avoids duplicate `decorateRequest` errors cleanly.
 
-Set `replaceRequest: true` only when routes do not require unmasked request values:
+---
+
+## 5. Opt-In Request Replacement (`replaceRequest`)
+
+Default is `replaceRequest: false` (original request preserved):
 
 ```typescript
 await app.register(maskoraFastify, { maskora, replaceRequest: true });
 ```
 
-## Security & Limitations
+> **Warning:** Only enable `replaceRequest: true` for scopes where handlers and validators never need raw passwords, signatures, or credentials.
 
-- Does not modify Fastify's body parsers, JSON schema validation, or response serialization.
-- Only protects data accessed through `request.maskora` unless `replaceRequest: true` is enabled.
-- Errors during masking propagate a sanitized `MaskoraError` to Fastify's error handler without exposing raw request secrets.
+---
+
+## 6. Response Masking
+
+`maskoraFastify` sanitizes request inputs only. It does not wrap Fastify response serialization or schemas; use `maskora.mask(replyPayload)` explicitly if returning or logging redacted audit DTOs.
+
+---
+
+## 7. TypeScript Support, Error Handling & Limitations
+
+- **TypeScript:** Importing `maskora/fastify` augments `FastifyRequest` with `maskora?: MaskedHttpRequest`.
+- **Error handling:** Invalid plugin options throw `MaskoraIntegrationError` on registration. Runtime masking failures propagate a sanitized `MaskoraError` to Fastify's error pipeline without leaking raw request fields.
+- **Fastify `preHandler` timing:** `maskoraFastify` runs in `preHandler`, meaning schema validation and body parsing complete first. Schema validation failure logs from before `preHandler` are not touched by `maskoraFastify`.
