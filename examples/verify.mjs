@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import console from 'node:console';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import * as esbuild from 'esbuild';
@@ -20,7 +20,7 @@ function collectExampleFiles(dir) {
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) {
       files.push(...collectExampleFiles(full));
-    } else if (entry.endsWith('.ts')) {
+    } else if (entry.endsWith('.ts') || (entry.endsWith('.js') && !full.endsWith('verify.mjs'))) {
       files.push(full);
     }
   }
@@ -28,33 +28,43 @@ function collectExampleFiles(dir) {
 }
 
 const examples = collectExampleFiles(examplesRoot);
+const hasBuiltJsExamples = examples.some((file) => file.endsWith('.js'));
+
+if (hasBuiltJsExamples && !existsSync(resolve(workspaceRoot, 'dist/index.js'))) {
+  console.error('dist/index.js not found. Run `npm run build` before `npm run examples:check`.');
+  process.exit(1);
+}
 
 try {
   for (let i = 0; i < examples.length; i += 1) {
     const entryPath = examples[i];
     const rel = relative(workspaceRoot, entryPath);
-    const outFile = join(tempDir, `example-${String(i)}.mjs`);
 
-    await esbuild.build({
-      entryPoints: [entryPath],
-      bundle: true,
-      platform: 'node',
-      target: 'node18',
-      format: 'esm',
-      outfile: outFile,
-      external: [
-        'pino',
-        'winston',
-        'express',
-        'fastify',
-        '@nestjs/common',
-        '@nestjs/core',
-        'reflect-metadata',
-        'rxjs',
-      ],
-    });
+    let targetFile = entryPath;
+    if (entryPath.endsWith('.ts')) {
+      const outFile = join(tempDir, `example-${String(i)}.mjs`);
+      await esbuild.build({
+        entryPoints: [entryPath],
+        bundle: true,
+        platform: 'node',
+        target: 'node18',
+        format: 'esm',
+        outfile: outFile,
+        external: [
+          'pino',
+          'winston',
+          'express',
+          'fastify',
+          '@nestjs/common',
+          '@nestjs/core',
+          'reflect-metadata',
+          'rxjs',
+        ],
+      });
+      targetFile = outFile;
+    }
 
-    const result = spawnSync(process.execPath, [outFile], {
+    const result = spawnSync(process.execPath, [targetFile], {
       cwd: workspaceRoot,
       encoding: 'utf8',
     });
