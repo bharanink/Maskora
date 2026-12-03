@@ -1,5 +1,7 @@
 # Maskora Benchmarks & Performance Results
 
+> **Related Verification:** For performance regression guards (`tests/performance/`) and the full verification suite across supported Node.js LTS versions (`18`, `20`, `22`), see [docs/testing.md](../testing.md).
+
 ## 1. Benchmark Environment & Methodology
 
 - **Node.js Version:** `v22.12.0`

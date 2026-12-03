@@ -2,7 +2,7 @@
 
 > **Protect Sensitive Data. Simplify Development.**
 
-> **Project Status: Early Development (Phase 9 — Developer Experience & API Improvements)**
+> **Project Status: Early Development (Phase 10 — Comprehensive Testing)**
 > Maskora (`v0.1.0`) is an open-source, zero-dependency data masking and redaction library for Node.js and TypeScript. It is currently in active development and has **not** yet been published to npm.
 
 ---
@@ -223,6 +223,9 @@ Supports both ESM (`import`) and CommonJS (`require`) with bundled `.d.ts` and `
 - [API Reference](./docs/api-reference.md)
 - [TypeScript Guide](./docs/typescript.md)
 - [Runnable Examples](./docs/examples.md)
+- [Testing & Verification Guide](./docs/testing.md)
+- [Security & Hardening](./docs/security.md)
+- [Benchmarks & Performance](./docs/performance/benchmarks.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 - [Developer Guide](./docs/developer-guide.md)
 
@@ -230,7 +233,7 @@ Supports both ESM (`import`) and CommonJS (`require`) with bundled `.d.ts` and `
 
 ## 15. Contributing
 
-See [docs/developer-guide.md](./docs/developer-guide.md) for local setup, scripts (`npm run check`, `npm run examples:check`, `npm test`, `npm run build`), and verification commands.
+See [CONTRIBUTING.md](./CONTRIBUTING.md) and [docs/developer-guide.md](./docs/developer-guide.md) for local setup, PR guidelines, and verification commands (`npm run check`, `npm run test:coverage`, `npm run test:security`, `npm run test:integration`, `npm run test:types`, `npm run examples:check`, `npm run build`).
 
 ---
 
