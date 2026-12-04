@@ -2,8 +2,9 @@ import console from 'node:console';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 
-const workspaceRoot = resolve(import.meta.dirname, '..');
+const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const docsRoot = resolve(workspaceRoot, 'docs');
 const distRoot = resolve(docsRoot, '.vitepress', 'dist');
 const CANONICAL_PREFIX = 'https://bharanink.github.io/Maskora/';

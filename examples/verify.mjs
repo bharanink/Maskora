@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import console from 'node:console';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 
-const workspaceRoot = resolve(import.meta.dirname, '..');
+const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const examplesRoot = resolve(workspaceRoot, 'examples');
 const cacheParent = resolve(examplesRoot, '.cache');
 mkdirSync(cacheParent, { recursive: true });

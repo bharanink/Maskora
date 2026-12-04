@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type HeadConfig } from 'vitepress';
 
 const SITE_ORIGIN = 'https://bharanink.github.io';
@@ -106,7 +107,7 @@ export default defineConfig({
   lastUpdated: true,
 
   vite: {
-    publicDir: resolve(import.meta.dirname, 'public'),
+    publicDir: resolve(dirname(fileURLToPath(import.meta.url)), 'public'),
   },
 
   head: [
