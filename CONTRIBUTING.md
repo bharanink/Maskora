@@ -83,3 +83,7 @@ Individual commands:
 ## 7. Security Disclosures
 
 Please do **not** report security vulnerabilities in public issues, discussions, or pull requests. Follow [SECURITY.md](./SECURITY.md) for coordinated private disclosure via GitHub Security Advisories.
+
+## 8. Supporting Maskora
+
+If you find Maskora useful in production or open-source work, you can support ongoing development on [Buy Me a Coffee](https://buymeacoffee.com/bharanink).

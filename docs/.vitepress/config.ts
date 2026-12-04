@@ -6,6 +6,7 @@ const SITE_ORIGIN = 'https://bharanink.github.io';
 const SITE_BASE_PATH = '/Maskora';
 const CANONICAL_BASE_URL = `${SITE_ORIGIN}${SITE_BASE_PATH}`;
 const GITHUB_REPO_URL = 'https://github.com/bharanink/Maskora';
+const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/bharanink';
 const OG_IMAGE_URL = `${CANONICAL_BASE_URL}/og-image.png`;
 const OG_IMAGE_ALT =
   'Maskora — Protect Sensitive Data. Simplify Development. Zero-dependency Node.js and TypeScript data masking library.';
@@ -105,6 +106,7 @@ export default defineConfig({
     'Protect Sensitive Data. Simplify Development. A zero-dependency Node.js and TypeScript library for sensitive data masking and redaction.',
   cleanUrls: true,
   lastUpdated: true,
+  appearance: 'dark',
 
   vite: {
     publicDir: resolve(dirname(fileURLToPath(import.meta.url)), 'public'),
@@ -241,6 +243,7 @@ export default defineConfig({
       },
       { text: 'Security', link: '/security' },
       { text: 'GitHub', link: GITHUB_REPO_URL },
+      { text: 'Buy Me a Coffee', link: BUY_ME_A_COFFEE_URL },
     ],
 
     sidebar: [
@@ -295,6 +298,7 @@ export default defineConfig({
           { text: 'Developer Guide', link: '/developer-guide' },
           { text: 'Release Process', link: '/release-process' },
           { text: 'Release Recovery', link: '/release-recovery' },
+          { text: 'Buy Me a Coffee', link: BUY_ME_A_COFFEE_URL },
         ],
       },
     ],
@@ -303,7 +307,16 @@ export default defineConfig({
       provider: 'local',
     },
 
-    socialLinks: [{ icon: 'github', link: GITHUB_REPO_URL }],
+    socialLinks: [
+      { icon: 'github', link: GITHUB_REPO_URL },
+      {
+        icon: {
+          svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3h11v2H5V3Zm13 5h1a3 3 0 0 1 0 6h-1v1a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8h15Zm0 4h1a1 1 0 1 0 0-2h-1v2ZM5 10v5a3 3 0 0 0 3 3h5a3 3 0 0 0 3-3v-5H5Z"/></svg>',
+        },
+        link: BUY_ME_A_COFFEE_URL,
+        ariaLabel: 'Buy Me a Coffee',
+      },
+    ],
 
     editLink: {
       pattern: `${GITHUB_REPO_URL}/edit/main/docs/:path`,
@@ -311,7 +324,7 @@ export default defineConfig({
     },
 
     footer: {
-      message: 'Protect Sensitive Data. Simplify Development. Released under the MIT License.',
+      message: `Protect Sensitive Data. Simplify Development. Released under the MIT License. · <a href="${BUY_ME_A_COFFEE_URL}" target="_blank" rel="noopener noreferrer">Buy Me a Coffee</a>`,
       copyright: 'Maskora Open Source Contributors',
     },
   },

@@ -21,6 +21,9 @@ hero:
     - theme: alt
       text: GitHub
       link: https://github.com/bharanink/Maskora
+    - theme: alt
+      text: Buy Me a Coffee
+      link: https://buymeacoffee.com/bharanink
 
 features:
   - title: Zero Runtime Dependencies
@@ -174,5 +177,12 @@ Review the [Security & Threat Model](./security.md) and [Performance Guide](./pe
 - [API Reference](./api-reference.md) — Complete API signatures, options, constants, and `MaskoraError` classes
 - [FAQ](./faq.md) & [Troubleshooting](./troubleshooting.md) — Quick answers and runtime diagnostics
 - [Runnable Examples](./examples.md) — Locally verified JavaScript and TypeScript examples
+
+## Support Maskora
+
+<div class="mk-support-card">
+  <p class="mk-support-card__copy"><strong>Maskora is open source and MIT-licensed.</strong> If it helps keep secrets and PII out of your Node.js logs, consider supporting ongoing development.</p>
+  <a class="mk-coffee-btn" href="https://buymeacoffee.com/bharanink" target="_blank" rel="noopener noreferrer">☕ Buy Me a Coffee</a>
+</div>
 
 </div>

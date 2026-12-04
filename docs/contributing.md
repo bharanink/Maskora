@@ -67,3 +67,7 @@ Individual commands:
 ## 5. Security Disclosures
 
 Please do **not** report security vulnerabilities in public GitHub issues or pull requests. Submit coordinated private disclosures through [GitHub Security Advisories](https://github.com/bharanink/Maskora/security/advisories/new) following [SECURITY.md](https://github.com/bharanink/Maskora/blob/main/SECURITY.md).
+
+## 6. Supporting Maskora
+
+Maskora is free and MIT-licensed. If it helps keep credentials and PII out of your Node.js logs, consider supporting ongoing maintenance via [Buy Me a Coffee](https://buymeacoffee.com/bharanink).

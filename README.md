@@ -4,6 +4,8 @@
 
 > **Release `v0.1.1`:** Zero-dependency sensitive-data masking and redaction library for Node.js (`>= 18.0.0`) and TypeScript. Built for logs, API payloads, HTTP middleware, and error reporting.
 
+> **Website:** https://bharanink.github.io/Maskora/ · **Support:** [Buy Me a Coffee](https://buymeacoffee.com/bharanink)
+
 ---
 
 ## 1. What Is Maskora & What Problem It Solves
@@ -246,10 +248,11 @@ Read [docs/security.md](./docs/security.md) and [docs/performance.md](./docs/per
 
 ---
 
-## 10. Contributing, Issues, Security Reporting & License
+## 10. Contributing, Issues, Security Reporting, Support & License
 
 - **GitHub Repository:** https://github.com/bharanink/Maskora
 - **Issue Reporting (Non-Security Bugs & Requests):** https://github.com/bharanink/Maskora/issues
 - **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md) for branch naming, commit guidelines, pull request checks, and running `npm run check`.
 - **Vulnerability Reporting:** **Please do not report security vulnerabilities publicly.** Follow [SECURITY.md](./SECURITY.md) for coordinated private disclosure via GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`).
+- **Support Maskora:** If Maskora helps protect sensitive data in your projects, you can support maintenance via [Buy Me a Coffee](https://buymeacoffee.com/bharanink).
 - **License:** [MIT](./LICENSE)

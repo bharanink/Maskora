@@ -16,6 +16,10 @@
   ],
   "license": "MIT",
   "homepage": "https://bharanink.github.io/Maskora/",
+  "funding": {
+    "type": "individual",
+    "url": "https://buymeacoffee.com/bharanink"
+  },
   "bugs": {
     "url": "https://github.com/bharanink/Maskora/issues"
   },
