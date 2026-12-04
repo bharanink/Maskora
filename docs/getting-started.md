@@ -42,7 +42,7 @@ Requires **Node.js >= 18.0.0**.
 npm install maskora
 ```
 
-> **Pre-Release Note:** Maskora (`v0.1.0`) is currently in active pre-release development and has not yet been published to npm. See [Installation & Compatibility](./installation.md) for local workspace usage.
+See [Installation & Compatibility](./installation.md) for subpath exports, ESM/CommonJS setup, and building from source.
 
 ---
 

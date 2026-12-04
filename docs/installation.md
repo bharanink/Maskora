@@ -5,7 +5,7 @@ description: Install Maskora in Node.js 18+, CommonJS, ESM, and TypeScript proje
 
 # Installation & Package Exports
 
-> **Pre-Release Notice:** Maskora (`v0.1.0`) is currently in active pre-release development and has **not** yet been published to the npm registry. The installation commands below reflect the published package layout defined in `package.json`.
+> **Version Note:** Maskora `v0.1.0` targets Node.js `>= 18.0.0` with zero mandatory runtime dependencies. See [Release Process](./release-process.md) for publication status and release automation.
 
 ---
 

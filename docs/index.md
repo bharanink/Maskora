@@ -39,9 +39,7 @@ features:
 
 Application logs, error reporters, and request tracers frequently capture `req.body`, `headers`, `Error` instances, or serialized payloads. Without sanitization, passwords, `Authorization` headers, cookies, API keys, JWT-shaped tokens, emails, phone numbers, payment cards, and database credentials can accidentally leak into log files and monitoring dashboards.
 
-**Maskora** provides an immutable, zero-dependency JavaScript and TypeScript layer that cleans structured objects, nested arrays, strings, URLs, and errors before they leave your application.
-
-> **Pre-Release Status (`v0.1.0`):** Maskora is currently in active open-source development on [GitHub](https://github.com/bharanink/Maskora) and has **not** yet been published to npm. Source installation and build instructions are documented in [Installation](./installation.md).
+**Maskora** provides an immutable, zero-dependency JavaScript and TypeScript layer that cleans structured objects, nested arrays, strings, URLs, and errors before they leave your application. Source code and issue tracking live on [GitHub](https://github.com/bharanink/Maskora).
 
 ## What Maskora Does & How It Works
 
@@ -79,13 +77,13 @@ Expected masked output (original `originalPayload` stays intact):
 
 ## Installation
 
-Requires **Node.js >= 18.0.0**. Once published to npm:
+Requires **Node.js >= 18.0.0**:
 
 ```bash
 npm install maskora
 ```
 
-Install only the optional peer packages used by your project (`pino`, `winston`, `express`, `fastify`, or `@nestjs/common` + `@nestjs/core` + `reflect-metadata` + `rxjs`). Read [Installation & Subpath Exports](./installation.md) for pre-release source setup and CommonJS/ESM details.
+Install only the optional peer packages used by your project (`pino`, `winston`, `express`, `fastify`, or `@nestjs/common` + `@nestjs/core` + `reflect-metadata` + `rxjs`). Read [Installation & Subpath Exports](./installation.md) for subpath details and CommonJS/ESM setup.
 
 ## Quick Start in JavaScript and TypeScript
 

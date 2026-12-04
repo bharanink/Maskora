@@ -64,7 +64,7 @@ Maskora always **fails closed**:
 
 ## Can I use Maskora in production?
 
-Maskora (`v0.1.0`) is currently in **pre-release** development and has not yet been published to npm. When using it in services, follow the guidelines in [Security & Hardening](./security.md) and [Performance & Benchmarks](./performance.md)—reuse a single `createMaskora()` instance, tune `limits` for untrusted endpoints, avoid backtracking `customPatterns`, and never assume automatic interception of unwrapped loggers.
+Maskora (`0.1.x`) is tested across unit, integration, security, TypeScript, and compatibility suites and designed for production use when configured appropriately. Follow the guidelines in [Security & Hardening](./security.md) and [Performance & Benchmarks](./performance.md)—reuse a single `createMaskora()` instance, tune `limits` for untrusted endpoints, avoid backtracking `customPatterns`, and never assume automatic interception of unwrapped loggers. See [Release Process](./release-process.md) for versioning and release checks.
 
 ## How do I report a security vulnerability?
 

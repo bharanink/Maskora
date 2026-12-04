@@ -2,8 +2,7 @@
 
 > **Protect Sensitive Data. Simplify Development.**
 
-> **Project Status: Early Development (Pre-Release `v0.1.0`)**
-> Maskora is an open-source, zero-dependency sensitive-data masking and redaction library for Node.js and TypeScript. It is currently under active development and has **not** yet been published to npm.
+> **Release `v0.1.0`:** Zero-dependency sensitive-data masking and redaction library for Node.js (`>= 18.0.0`) and TypeScript. Built for logs, API payloads, HTTP middleware, and error reporting.
 
 ---
 
@@ -33,7 +32,7 @@ Maskora solves this by accepting JavaScript values—objects, arrays, strings, `
 - **Node.js:** `>= 18.0.0` (verified across Node.js `18`, `20`, and `22` LTS in CI)
 - **TypeScript (optional):** `>= 5.0` recommended for strict declaration support
 
-Once published to npm, install the core package with:
+Install the core package from npm:
 
 ```bash
 npm install maskora
@@ -52,7 +51,7 @@ npm install fastify
 npm install @nestjs/common @nestjs/core reflect-metadata rxjs
 ```
 
-> **Note:** While pre-release development continues on GitHub (`v0.1.0`), build locally from source with `npm install && npm run build`. See [docs/installation.md](./docs/installation.md) for subpath exports and local setup details.
+See [docs/installation.md](./docs/installation.md) for subpath exports (`maskora`, `maskora/pino`, `maskora/winston`, `maskora/console`, `maskora/express`, `maskora/fastify`, `maskora/nestjs`), CommonJS/ESM usage, and building locally from source.
 
 ---
 
@@ -227,7 +226,7 @@ Read [docs/security.md](./docs/security.md) and [docs/performance.md](./docs/per
 
 ## 9. Official Website & Documentation
 
-- **Documentation Website (GitHub Pages):** https://bharanink.github.io/Maskora/ _(deploys from `main` via GitHub Actions)_
+- **Documentation Website:** https://bharanink.github.io/Maskora/
 - [Getting Started](./docs/getting-started.md)
 - [Installation & Subpath Exports](./docs/installation.md)
 - [API Reference](./docs/api-reference.md)
@@ -242,12 +241,15 @@ Read [docs/security.md](./docs/security.md) and [docs/performance.md](./docs/per
 - [FAQ](./docs/faq.md) · [Troubleshooting](./docs/troubleshooting.md)
 - [Runnable Examples (`examples/`)](./examples/) · [Examples Index](./docs/examples.md)
 - [Testing Guide](./docs/testing.md) · [Developer Guide](./docs/developer-guide.md)
+- [Release Process](./docs/release-process.md) · [Release Recovery](./docs/release-recovery.md)
 - [Changelog](./CHANGELOG.md)
 
 ---
 
-## 10. Contributing, Security Reporting & License
+## 10. Contributing, Issues, Security Reporting & License
 
+- **GitHub Repository:** https://github.com/bharanink/Maskora
+- **Issue Reporting (Non-Security Bugs & Requests):** https://github.com/bharanink/Maskora/issues
 - **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md) for branch naming, commit guidelines, pull request checks, and running `npm run check`.
 - **Vulnerability Reporting:** **Please do not report security vulnerabilities publicly.** Follow [SECURITY.md](./SECURITY.md) for coordinated private disclosure via GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`).
 - **License:** [MIT](./LICENSE)

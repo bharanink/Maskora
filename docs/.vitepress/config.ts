@@ -292,6 +292,8 @@ export default defineConfig({
           { text: 'Troubleshooting', link: '/troubleshooting' },
           { text: 'Contributing', link: '/contributing' },
           { text: 'Developer Guide', link: '/developer-guide' },
+          { text: 'Release Process', link: '/release-process' },
+          { text: 'Release Recovery', link: '/release-recovery' },
         ],
       },
     ],
