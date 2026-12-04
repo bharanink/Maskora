@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Maskora logo">
+  <defs>
+    <linearGradient id="mk-shield-grad" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f766e" />
+      <stop offset="100%" stop-color="#0d9488" />
+    </linearGradient>
+    <linearGradient id="mk-accent-grad" x1="34" y1="48" x2="94" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#99f6e4" />
+      <stop offset="100%" stop-color="#5eead4" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M64 10L110 28V61C110 89.2 90.4 111.4 64 118C37.6 111.4 18 89.2 18 61V28L64 10Z"
+    fill="url(#mk-shield-grad)"
+    stroke="#134e4a"
+    stroke-width="4"
+  />
+  <rect x="34" y="42" width="60" height="14" rx="7" fill="url(#mk-accent-grad)" />
+  <circle cx="48" cy="49" r="3.5" fill="#0f172a" />
+  <circle cx="64" cy="49" r="3.5" fill="#0f172a" />
+  <circle cx="80" cy="49" r="3.5" fill="#0f172a" />
+  <rect x="34" y="64" width="42" height="10" rx="5" fill="#ffffff" fill-opacity="0.9" />
+  <rect x="34" y="80" width="26" height="8" rx="4" fill="#ccfbf1" fill-opacity="0.85" />
+</svg>

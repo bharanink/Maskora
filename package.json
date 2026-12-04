@@ -15,6 +15,15 @@
     "secrets"
   ],
   "license": "MIT",
+  "homepage": "https://github.com/bharanink/Maskora#readme",
+  "bugs": {
+    "url": "https://github.com/bharanink/Maskora/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bharanink/Maskora.git"
+  },
+  "sideEffects": false,
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -29,34 +38,153 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./pino": {
+      "import": {
+        "types": "./dist/pino.d.ts",
+        "default": "./dist/pino.js"
+      },
+      "require": {
+        "types": "./dist/pino.d.cts",
+        "default": "./dist/pino.cjs"
+      }
+    },
+    "./winston": {
+      "import": {
+        "types": "./dist/winston.d.ts",
+        "default": "./dist/winston.js"
+      },
+      "require": {
+        "types": "./dist/winston.d.cts",
+        "default": "./dist/winston.cjs"
+      }
+    },
+    "./console": {
+      "import": {
+        "types": "./dist/console.d.ts",
+        "default": "./dist/console.js"
+      },
+      "require": {
+        "types": "./dist/console.d.cts",
+        "default": "./dist/console.cjs"
+      }
+    },
+    "./express": {
+      "import": {
+        "types": "./dist/express.d.ts",
+        "default": "./dist/express.js"
+      },
+      "require": {
+        "types": "./dist/express.d.cts",
+        "default": "./dist/express.cjs"
+      }
+    },
+    "./fastify": {
+      "import": {
+        "types": "./dist/fastify.d.ts",
+        "default": "./dist/fastify.js"
+      },
+      "require": {
+        "types": "./dist/fastify.d.cts",
+        "default": "./dist/fastify.cjs"
+      }
+    },
+    "./nestjs": {
+      "import": {
+        "types": "./dist/nestjs.d.ts",
+        "default": "./dist/nestjs.js"
+      },
+      "require": {
+        "types": "./dist/nestjs.d.cts",
+        "default": "./dist/nestjs.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@nestjs/common": ">=10.0.0",
+    "express": ">=4.18.0",
+    "fastify": ">=4.0.0",
+    "pino": ">=8.0.0",
+    "rxjs": ">=7.0.0",
+    "winston": ">=3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@nestjs/common": {
+      "optional": true
+    },
+    "express": {
+      "optional": true
+    },
+    "fastify": {
+      "optional": true
+    },
+    "pino": {
+      "optional": true
+    },
+    "rxjs": {
+      "optional": true
+    },
+    "winston": {
+      "optional": true
     }
   },
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "SECURITY.md",
+    "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=18.0.0"
   },
   "scripts": {
+    "dev": "tsup --watch",
     "build": "tsup",
+    "clean": "node -e \"import('node:fs').then((fs)=>fs.rmSync('dist',{recursive:true,force:true}))\"",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:security": "vitest run tests/security",
+    "test:integration": "vitest run tests/integrations",
+    "test:types": "tsc --noEmit && vitest run tests/types tests/dx tests/compatibility",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "examples:check": "node examples/verify.mjs",
+    "benchmark": "node benchmarks/run.mjs",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs",
+    "docs:check": "node scripts/validate-docs-seo.mjs",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run build && npm test && npm run examples:check"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "@types/express": "^5.0.6",
     "@types/node": "^22.10.0",
+    "@vitest/coverage-v8": "^2.1.9",
     "eslint": "^9.17.0",
     "eslint-config-prettier": "^9.1.0",
+    "express": "^5.3.0",
+    "fastify": "^5.12.8",
+    "pino": "^10.4.0",
     "prettier": "^3.4.2",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.19.0",
-    "vitest": "^2.1.8"
+    "vitepress": "^1.6.4",
+    "vitest": "^2.1.8",
+    "winston": "^3.19.0"
   }
 }

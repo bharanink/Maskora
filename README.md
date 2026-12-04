@@ -2,126 +2,254 @@
 
 > **Protect Sensitive Data. Simplify Development.**
 
-> **Project Status: Early Development (Phase 2 — Core Detection & Masking Engine)**
-> Maskora (`v0.1.0`) currently implements the core immutable detection and masking engine. Future phases will expand configurable policies, custom rules, and ecosystem integrations.
+> **Release `v0.1.0`:** Zero-dependency sensitive-data masking and redaction library for Node.js (`>= 18.0.0`) and TypeScript. Built for logs, API payloads, HTTP middleware, and error reporting.
 
-## What is Maskora?
+---
 
-**Maskora** is an open-source, zero-dependency data masking and redaction library for Node.js and TypeScript applications. It helps developers sanitize application data before logging, debugging, or error reporting without mutating original objects.
+## 1. What Is Maskora & What Problem It Solves
 
-## Installation (Placeholder)
+Application logs, error reporters, request tracers, and debugging tools routinely serialize objects, HTTP requests, `Error` instances, and plain strings. When passwords, `Authorization` headers, cookies, API keys, JWT-shaped tokens, emails, phone numbers, payment cards, or database credentials appear inside those payloads, they can leak into log aggregators and monitoring dashboards.
 
-Maskora is not yet published to npm. Once released, installation will be:
+Maskora solves this by accepting JavaScript values—objects, arrays, strings, `Map`, `Set`, `URL`, `Headers`, typed buffers, and `Error` objects—and returning a deeply sanitized copy without mutating the original application data.
+
+---
+
+## 2. Key Features
+
+- **Zero mandatory runtime dependencies:** Lightweight library targeting **Node.js >= 18.0.0**.
+- **Strict immutability:** Never modifies caller objects, arrays, headers, or requests in place.
+- **Built-in key normalization:** Recognizes sensitive keys across `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, uppercase, HTTP headers, and URL query parameters while avoiding false positives such as `hasPassword` or `passwordCount`.
+- **Advanced format & value detection:** Detects emails, formatted/contextual phone numbers, structural JWT-like tokens, Luhn-validated credit card numbers, recognizable API-key prefixes, Bearer tokens, PEM private keys, database connection strings, URL query credentials, and serialized JSON blobs.
+- **Configurable engine (`createMaskora`):** Add custom `sensitiveKeys`, custom masking formatters (`strategies` and `customStrategies`), custom `RegExp` rules (`customPatterns`), `detectors` toggles, `limits`, `failureMode`, and `onError` callbacks.
+- **Logger & HTTP framework integrations:** Optional subpaths for `maskora/pino`, `maskora/winston`, `maskora/console`, `maskora/express`, `maskora/fastify`, and `maskora/nestjs`.
+- **Security hardening:** Iterative traversal (no recursion stack overflow), circular reference replacement (`"[Circular]"`), accessor/getter skipping (except verified native `Error.stack`), prototype-pollution defense, bounded regex handling, and fail-closed `MaskoraError` handling.
+- **Dual ESM & CommonJS + TypeScript:** Ships `.js`, `.cjs`, `.d.ts`, and `.d.cts` entry points for every subpath.
+
+---
+
+## 3. Requirements & Installation
+
+- **Node.js:** `>= 18.0.0` (verified across Node.js `18`, `20`, and `22` LTS in CI)
+- **TypeScript (optional):** `>= 5.0` recommended for strict declaration support
+
+Install the core package from npm:
 
 ```bash
 npm install maskora
 ```
 
-## Basic API
+Install only the optional logger or framework peer packages your application uses:
+
+```bash
+# Optional logger integrations
+npm install pino
+npm install winston
+
+# Optional HTTP framework integrations
+npm install express
+npm install fastify
+npm install @nestjs/common @nestjs/core reflect-metadata rxjs
+```
+
+See [docs/installation.md](./docs/installation.md) for subpath exports (`maskora`, `maskora/pino`, `maskora/winston`, `maskora/console`, `maskora/express`, `maskora/fastify`, `maskora/nestjs`), CommonJS/ESM usage, and building locally from source.
+
+---
+
+## 4. Quick Start
+
+### JavaScript (ESM & CommonJS)
+
+```javascript
+// ESM (`import`)
+import { mask, maskText } from 'maskora';
+
+// Or CommonJS (`require`):
+// const { mask, maskText } = require('maskora');
+
+const userPayload = {
+  name: 'Arun',
+  email: 'arun@example.com',
+  password: 'example-only-password',
+  accessToken: 'tok_sample_123',
+};
+
+const safePayload = mask(userPayload);
+console.log(safePayload);
+// {
+//   name: 'Arun',
+//   email: 'a***@example.com',
+//   password: '********',
+//   accessToken: '[REDACTED]'
+// }
+
+// Original object is untouched:
+console.log(userPayload.password); // 'example-only-password'
+
+// Standalone text masking:
+const safeMessage = maskText('Login failed for john@example.com with password mySecret123');
+console.log(safeMessage);
+// "Login failed for j***@example.com with password [REDACTED]"
+```
+
+### TypeScript
 
 ```typescript
-import { mask } from 'maskora';
+import { createMaskora, mask, type MaskedError, type MaskoraOptions } from 'maskora';
 
-const customer = {
-  name: 'Arun',
-  email: 'arun@gmail.com',
-  password: 'Secret123',
-  account: {
-    accessToken: 'secret-token',
-    phone: '9876543210',
+interface LoginInput {
+  email: string;
+  password: string;
+  employeeId: string;
+  rememberMe: boolean;
+}
+
+const safeDefault = mask({
+  email: 'arun@example.com',
+  password: 'example-only-password',
+});
+
+const options: MaskoraOptions = {
+  sensitiveKeys: ['employeeId'],
+  strategies: {
+    email: { visibleLocalCharacters: 2 },
+    password: { replacement: '[HIDDEN]' },
   },
 };
 
-const safeData = mask(customer);
+const appMaskora = createMaskora(options);
+
+const safeInput: LoginInput = appMaskora.mask({
+  email: 'arun@example.com',
+  password: 'example-only-password',
+  employeeId: 'EMP-10234',
+  rememberMe: true,
+});
+// { email: 'ar***@example.com', password: '[HIDDEN]', employeeId: '[REDACTED]', rememberMe: true }
+
+const safeError: MaskedError = appMaskora.mask(new Error('Auth failed for arun@example.com'));
 ```
 
-Output:
+---
 
-```json
-{
-  "name": "Arun",
-  "email": "a***@gmail.com",
-  "password": "********",
-  "account": {
-    "accessToken": "[REDACTED]",
-    "phone": "******3210"
-  }
-}
+## 5. Configuration, Custom Keys & Custom Strategies
+
+Create reusable, immutable instances with `createMaskora(options)`:
+
+```typescript
+import { createMaskora } from 'maskora';
+
+const maskora = createMaskora({
+  // 1. Custom field names, headers, or query params
+  sensitiveKeys: ['employeeId', 'customerReference', 'transactionPin'],
+
+  // 2. Built-in strategy formatting overrides
+  strategies: {
+    password: { replacement: '[HIDDEN]' },
+    token: { replacement: '[TOKEN REDACTED]' },
+    email: { visibleLocalCharacters: 2 },
+    phone: { visibleLastDigits: 4 },
+    creditCard: { visibleLastDigits: 4 },
+  },
+
+  // 3. Field-specific custom strategy callbacks
+  customStrategies: {
+    salary: (value) => (typeof value === 'number' ? '[COMPENSATION REDACTED]' : '[REDACTED]'),
+  },
+
+  // 4. Custom RegExp value/text patterns
+  customPatterns: [{ name: 'employeeCode', pattern: /\bEMP-\d{5}\b/g, replacement: '[EMP]' }],
+
+  // 5. Built-in value/format detector toggles
+  detectors: {
+    email: true,
+    phone: true,
+    jwt: true,
+    creditCard: true,
+    url: true,
+    apiKey: true,
+    connectionString: true,
+    jsonString: true,
+  },
+});
 ```
 
-`mask(data)` always returns a new sanitized copy and leaves `customer` unchanged.
+Instance helpers exposed on `maskora`:
 
-## Supported Detection Categories
+- `maskora.mask(data)` — Deeply masks objects, arrays, `Map`, `Set`, `URL`, `Headers`, typed buffers, and `Error` instances.
+- `maskora.maskText(text)` — Masks sensitive secrets inside strings, URLs, connection strings, serialized JSON, and key-value text.
+- `maskora.isSensitiveKey(key)` — Checks whether a key, HTTP header, or query param matches built-in rules, `sensitiveKeys`, or `customStrategies`.
+- `maskora.getConfiguration()` — Returns a frozen, sanitized configuration summary.
+- `maskora.diagnostics()` — Returns a frozen `MaskoraDiagnostics` summary (`version`, `activeDetectors`, rule counts, `limits`, `failureMode`, `hasErrorHandler`).
 
-### Key-Based Detection
+See [docs/configuration.md](./docs/configuration.md) and [docs/masking-strategies.md](./docs/masking-strategies.md) for full details.
 
-Field names are normalized across `camelCase`, `snake_case`, `kebab-case`, and `UPPERCASE` without naive substring matching, avoiding false positives on metadata fields such as `tokenCount`, `passwordEnabled`, and `emailNotificationsEnabled`. Key-based detection takes priority over value-based detection.
+---
 
-| Category           | Example Field Names                                     | Default Masking Output |
-| ------------------ | ------------------------------------------------------- | ---------------------- |
-| Password           | `password`, `passwd`, `pwd`                             | `********`             |
-| Email              | `email`, `emailAddress`, `userEmail`                    | `a***@gmail.com`       |
-| Phone              | `phone`, `mobile`, `telephone`, `phoneNumber`           | `******3210`           |
-| Tokens             | `token`, `accessToken`, `refreshToken`, `authToken`     | `[REDACTED]`           |
-| Secrets            | `secret`, `clientSecret`, `appSecret`                   | `[REDACTED]`           |
-| API credentials    | `apiKey`, `apiSecret`, `authorization`                  | `[REDACTED]`           |
-| Payment cards      | `cardNumber`, `creditCard`                              | `************1111`     |
-| Payment codes      | `cvv`, `securityCode`                                   | `[REDACTED]`           |
-| Identity & banking | `accountNumber`, `iban`, `passportNumber`, `nationalId` | `[REDACTED]`           |
+## 6. Value-Based & Structural Detection
 
-### Value-Based Detection
+Even when a property key is generic (such as `note`, `message`, or `payload`), Maskora applies built-in structural detectors when enabled:
 
-When a key is not explicitly sensitive, Maskora checks string values using linear-time detectors:
+- **Emails & Formatted/Contextual Phones:** Detects email addresses, formatted phone numbers (`+1-555-123-4567`), and contextual phones (`"Call me at 9876543210"`), while ignoring context-free bare numbers.
+- **Credit Cards:** Uses formatting validation and Luhn checksums (`isCreditCardValue` logic) to reduce false positives on order IDs.
+- **JWT-Shaped Tokens & API Keys:** Detects structural 3-part base64url JWT strings (format check only—does not verify signatures), `Bearer` tokens, PEM private keys (`-----BEGIN ... PRIVATE KEY-----`), and common prefixes (`sk_live_...`, `sk-...`, `ghp_...`, `AKIA...`, `xoxb-...`, `AIza...`).
+- **URLs, Connection Strings & Serialized JSON:** Masks passwords in database URIs (`postgres://`, `mongodb://`, `redis://`, `mysql://`, etc.), sensitive URL query parameters, and `{...}` / `[...]` JSON strings cleanly.
 
-- **Email:** Standard email format (`arun@gmail.com` -> `a***@gmail.com`).
-- **Phone:** Formatted phone strings (e.g. `+1 (555) 123-4567`, `+91 98765 43210`). Bare unformatted numbers without phone key context are intentionally ignored to prevent masking timestamps, IDs, or counts.
-- **JWT-like tokens:** Typical three-part base64url JWT structure (`[REDACTED]`). Structural detection only—does **not** verify signatures, expiration, or validity.
-- **Credit cards:** 13–19 digit card strings passing the Luhn mod-10 checksum (`4111111111111111` -> `************1111`).
+See [docs/detection.md](./docs/detection.md) for all detection rules, false-positive guards, and limitations.
 
-## Supported JavaScript Values
+---
 
-Maskora traverses structures iteratively (without unsafe recursion) and handles special JavaScript types safely:
+## 7. Logger & Framework Integrations
 
-| Type                                                   | Behavior                                                                                                                                                                  |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plain objects & custom prototype instances             | Cloned to a fresh plain object using **own enumerable data properties only**. Prototype methods and prototypes are never mutated or executed.                             |
-| Getter properties                                      | **Never invoked** and skipped during inspection to prevent side effects or exceptions.                                                                                    |
-| Arrays                                                 | Cloned to a new array with elements and nested items sanitized.                                                                                                           |
-| `null` / `undefined` / `boolean` / `number` / `BigInt` | Preserved safely unless located under a matched sensitive key.                                                                                                            |
-| `Date`                                                 | Cloned (`new Date(value.getTime())`) unless under a sensitive key.                                                                                                        |
-| `Buffer` / `ArrayBuffer` / TypedArrays                 | Cloned into a new buffer/view unless under a sensitive key (redacted when under a sensitive key).                                                                         |
-| `Map` / `Set`                                          | Cloned into a new `Map` / `Set` with keys and values sanitized.                                                                                                           |
-| `RegExp`                                               | Cloned (`new RegExp(source, flags)`) unless under a sensitive key.                                                                                                        |
-| `URL`                                                  | Cloned with embedded URL password masked (`********`) if present.                                                                                                         |
-| `Error`                                                | Converted into a sanitized plain object (`name`, sanitized `message`, optional `cause`, and masked own enumerable data properties) without mutating the original `Error`. |
-| `WeakMap` / `WeakSet` / `Promise`                      | Replaced with `"[WeakMap]"`, `"[WeakSet]"`, or `"[Promise]"`.                                                                                                             |
-| Functions                                              | Replaced with `"[Function]"` and never executed.                                                                                                                          |
+- **Loggers:**
+  - [Pino (`maskora/pino`)](./docs/integrations/pino.md) — `createMaskoraPino(logger, { maskora? })`
+  - [Winston (`maskora/winston`)](./docs/integrations/winston.md) — `createMaskoraWinston(logger, { maskora? })`
+  - [Node.js Console (`maskora/console`)](./docs/integrations/console.md) — opt-in `createMaskoraConsole({ maskora?, target? })` (never patches `globalThis.console`)
+- **HTTP Frameworks:**
+  - [Express (`maskora/express`)](./docs/integrations/express.md) — `maskoraExpress({ maskora?, replaceRequest? })` attaches `req.maskora`
+  - [Fastify (`maskora/fastify`)](./docs/integrations/fastify.md) — `maskoraFastify` decorates `request.maskora` in `preHandler`
+  - [NestJS (`maskora/nestjs`)](./docs/integrations/nestjs.md) — `MaskoraModule`, `MaskoraInterceptor`, `MaskoraService`
 
-## Circular Reference Behavior
+> **Opt-In Security Boundary:** Wrapped loggers only mask calls made through `safeLogger`, and Express/Fastify/NestJS leave `req.body` and `req.headers` untouched unless `replaceRequest: true` is configured. Direct calls to `console.log()` or logging raw `req.body` bypass Maskora.
 
-Active traversal ancestors are tracked with a `WeakSet`. When a circular reference is encountered, it is replaced with `"[Circular]"` rather than entering an infinite loop. Non-circular shared sibling references are cloned independently.
+---
 
-If nesting exceeds `maxDepth` (default: `64`), deeper subtrees are replaced with `"[REDACTED]"`. If inspecting a hostile object (such as a throwing `Proxy`) fails, Maskora throws a sanitized `MaskoraError` without leaking raw input values and never falls back to returning the unsafe original object.
+## 8. Security Limitations & Performance Considerations
 
-## Security Limitations
+- **Not a catch-all secret detector:** Pattern matching cannot detect every custom token, arbitrary high-entropy string, or unrecognized field name. Register application-specific fields via `sensitiveKeys` or `customPatterns`.
+- **No automatic global interception:** Maskora never monkey-patches `console.log`, `Error`, or framework internals behind the scenes.
+- **Synchronous execution with resource limits:** Traversal and masking run synchronously within configurable safety bounds (`maxDepth: 64`, `maxNodes: 10_000`, `maxStringLength: 100_000`, `maxArrayLength: 5_000`). Oversized inputs truncate fail-closed to `'[REDACTED]'`.
+- **Error hierarchy:** Invalid options, hostile `Proxy` inspections, or throwing `customStrategies` produce sanitized `MaskoraError` subclasses (`MaskoraConfigurationError`, `MaskoraMaskingError`, `MaskoraIntegrationError`) containing no raw secrets.
 
-- **No guarantee of complete detection:** Maskora uses explicit field-name rules and structural value heuristics; it cannot automatically detect every sensitive value or domain-specific secret format.
-- **JWT detection is structural only:** Recognizing a three-part JWT-like format does not validate cryptographic signatures, claims, or token expiration.
-- **Unstructured free text:** Arbitrary sentences in normal object fields are not scanned for embedded secrets (except inline email/JWT/card/phone tokens inside `Error.message`).
-- **Context-free numbers:** Unformatted numeric values without a sensitive key name are not treated as phone numbers.
-- **Getter omission:** Because getter properties are never executed for safety, values exposed only through getters are not included in masked output.
+Read [docs/security.md](./docs/security.md) and [docs/performance.md](./docs/performance.md) for threat analysis, benchmark methodology, and tuning advice.
 
-## Development Setup
+---
 
-```bash
-npm install
-npm run typecheck
-npm run lint
-npm run format:check
-npm test
-npm run build
-```
+## 9. Official Website & Documentation
 
-## License
+- **Documentation Website:** https://bharanink.github.io/Maskora/
+- [Getting Started](./docs/getting-started.md)
+- [Installation & Subpath Exports](./docs/installation.md)
+- [API Reference](./docs/api-reference.md)
+- [Configuration Guide](./docs/configuration.md)
+- [Detection Guide](./docs/detection.md)
+- [Masking Strategies](./docs/masking-strategies.md)
+- **Logger & Framework Integration Guides:**
+  [Pino](./docs/integrations/pino.md) · [Winston](./docs/integrations/winston.md) · [Console](./docs/integrations/console.md) · [Express](./docs/integrations/express.md) · [Fastify](./docs/integrations/fastify.md) · [NestJS](./docs/integrations/nestjs.md)
+- [Security & Threat Model](./docs/security.md) · [Threat Model](./docs/security/threat-model.md) · [Security Guidelines](./docs/security/security-guidelines.md)
+- [Performance & Benchmarks](./docs/performance.md) · [Detailed Benchmarks](./docs/performance/benchmarks.md)
+- [TypeScript Guide](./docs/typescript.md)
+- [FAQ](./docs/faq.md) · [Troubleshooting](./docs/troubleshooting.md)
+- [Runnable Examples (`examples/`)](./examples/) · [Examples Index](./docs/examples.md)
+- [Testing Guide](./docs/testing.md) · [Developer Guide](./docs/developer-guide.md)
+- [Release Process](./docs/release-process.md) · [Release Recovery](./docs/release-recovery.md)
+- [Changelog](./CHANGELOG.md)
 
-[MIT](./LICENSE)
+---
+
+## 10. Contributing, Issues, Security Reporting & License
+
+- **GitHub Repository:** https://github.com/bharanink/Maskora
+- **Issue Reporting (Non-Security Bugs & Requests):** https://github.com/bharanink/Maskora/issues
+- **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md) for branch naming, commit guidelines, pull request checks, and running `npm run check`.
+- **Vulnerability Reporting:** **Please do not report security vulnerabilities publicly.** Follow [SECURITY.md](./SECURITY.md) for coordinated private disclosure via GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`).
+- **License:** [MIT](./LICENSE)

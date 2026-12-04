@@ -1,13 +1,24 @@
-import { DEFAULT_REDACTION_TEXT } from '../core/config';
+import { DEFAULT_MASKING_CHARACTER, DEFAULT_REDACTION_TEXT } from '../core/config';
+
+export interface EmailMaskingOptions {
+  readonly visibleLocalCharacters?: number;
+  readonly maskingCharacter?: string;
+  readonly replacement?: string;
+}
 
 /**
- * Masks an email address by preserving only the first character of the local part
- * (when longer than 1 character) and the domain part (e.g. `arun@gmail.com` -> `a***@gmail.com`).
- * Non-email inputs are fully redacted so raw sensitive values are never returned.
+ * Masks an email address by preserving up to `visibleLocalCharacters` characters
+ * (always hiding at least one local character so the full local part is never exposed)
+ * and keeping the domain part (e.g. `arun@gmail.com` -> `a***@gmail.com`).
+ * Non-email inputs are fully redacted.
  */
-export function maskEmail(value: unknown): string {
+export function maskEmail(value: unknown, options: EmailMaskingOptions = {}): string {
+  const visibleLocalCharacters = options.visibleLocalCharacters ?? 1;
+  const maskingCharacter = options.maskingCharacter ?? DEFAULT_MASKING_CHARACTER;
+  const replacement = options.replacement ?? DEFAULT_REDACTION_TEXT;
+
   if (typeof value !== 'string') {
-    return DEFAULT_REDACTION_TEXT;
+    return replacement;
   }
 
   const trimmed = value.trim();
@@ -15,15 +26,18 @@ export function maskEmail(value: unknown): string {
   const lastAtIndex = trimmed.lastIndexOf('@');
 
   if (atIndex <= 0 || atIndex !== lastAtIndex || atIndex === trimmed.length - 1) {
-    return DEFAULT_REDACTION_TEXT;
+    return replacement;
   }
 
   const localPart = trimmed.slice(0, atIndex);
   const domainPart = trimmed.slice(atIndex + 1);
 
   if (localPart.length <= 1) {
-    return `*@${domainPart}`;
+    return `${maskingCharacter}@${domainPart}`;
   }
 
-  return `${localPart.slice(0, 1)}***@${domainPart}`;
+  const safeVisibleCount =
+    visibleLocalCharacters <= 0 ? 0 : Math.min(visibleLocalCharacters, localPart.length - 1);
+
+  return `${localPart.slice(0, safeVisibleCount)}${maskingCharacter.repeat(3)}@${domainPart}`;
 }

@@ -3,6 +3,11 @@ node_modules/
 
 # Build output
 dist/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+benchmarks/.cache/
+examples/.cache/
+.consumer-test-*/
 
 # Test & coverage
 coverage/

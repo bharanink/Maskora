@@ -1,0 +1,139 @@
+import type { Request as ExpressRequest } from 'express';
+import type { FastifyRequest } from 'fastify';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import {
+  MaskoraConfigurationError,
+  MaskoraIntegrationError,
+  MaskoraMaskingError,
+  createMaskora,
+  mask,
+  maskText,
+  type CustomMaskingStrategy,
+  type CustomPattern,
+  type DetectorSettings,
+  type MaskedError,
+  type MaskoraDiagnostics,
+  type MaskoraError,
+  type MaskoraInstance,
+  type MaskoraOptions,
+  type MaskoraPublicConfiguration,
+  type ResourceLimits,
+  type StrategySettings,
+} from '../../src/index';
+import {
+  createMaskoraConsole,
+  type MaskoraConsoleOptions,
+} from '../../src/integrations/console/index';
+import {
+  maskoraExpress,
+  type ExpressMiddleware,
+  type MaskedHttpRequest,
+  type MaskoraExpressOptions,
+} from '../../src/integrations/express/index';
+import {
+  maskoraFastify,
+  type MaskoraFastifyOptions,
+  type MaskoraFastifyPlugin,
+} from '../../src/integrations/fastify/index';
+import {
+  MaskoraInterceptor,
+  MaskoraModule,
+  MaskoraService,
+  type MaskoraNestModuleOptions,
+} from '../../src/integrations/nestjs/index';
+import { createMaskoraPino, type MaskoraPinoOptions } from '../../src/integrations/pino/index';
+import {
+  createMaskoraWinston,
+  type MaskoraWinstonOptions,
+} from '../../src/integrations/winston/index';
+
+describe('TypeScript Public API & Compile-Time Contract Checks', () => {
+  it('infers public functions, instance methods, configuration types, and integrations accurately', () => {
+    const limits: ResourceLimits = { maxDepth: 32, maxNodes: 5_000 };
+    const detectors: DetectorSettings = { email: true, jwt: true };
+    const strategies: StrategySettings = {
+      password: { replacement: '[HIDDEN]' },
+      email: { visibleLocalCharacters: 2 },
+    };
+    const pattern: CustomPattern = { name: 'emp', pattern: /EMP-\d+/g, replacement: '[EMP]' };
+    const customStrategy: CustomMaskingStrategy = (val) =>
+      typeof val === 'string' ? '***' : '[X]';
+
+    const options: MaskoraOptions = {
+      sensitiveKeys: ['employeeId'],
+      limits,
+      detectors,
+      strategies,
+      customPatterns: [pattern],
+      customStrategies: { badge: customStrategy },
+      failureMode: 'redact',
+    };
+
+    const instance = createMaskora(options);
+    expectTypeOf(instance).toEqualTypeOf<MaskoraInstance>();
+    expectTypeOf(instance.diagnostics()).toEqualTypeOf<MaskoraDiagnostics>();
+    expectTypeOf(instance.getConfiguration()).toEqualTypeOf<MaskoraPublicConfiguration>();
+    expectTypeOf(instance.isSensitiveKey('password')).toEqualTypeOf<boolean>();
+
+    interface SampleRecord {
+      id: number;
+      password: string;
+    }
+    const maskedObj = mask<SampleRecord>({ id: 1, password: 'pw' });
+    expectTypeOf(maskedObj).toEqualTypeOf<SampleRecord>();
+    expectTypeOf(mask(new Error('err'))).toEqualTypeOf<MaskedError>();
+    expectTypeOf(maskText('hello')).toEqualTypeOf<string>();
+
+    expectTypeOf(MaskoraConfigurationError).toExtend<typeof MaskoraError>();
+    expectTypeOf(MaskoraMaskingError).toExtend<typeof MaskoraError>();
+    expectTypeOf(MaskoraIntegrationError).toExtend<typeof MaskoraError>();
+
+    expectTypeOf<MaskoraPinoOptions['maskora']>().toEqualTypeOf<MaskoraInstance | undefined>();
+    expectTypeOf<MaskoraWinstonOptions['maskora']>().toEqualTypeOf<MaskoraInstance | undefined>();
+    expectTypeOf<MaskoraConsoleOptions['maskora']>().toEqualTypeOf<MaskoraInstance | undefined>();
+    expectTypeOf<MaskoraExpressOptions['replaceRequest']>().toEqualTypeOf<boolean | undefined>();
+    expectTypeOf<MaskoraFastifyOptions['replaceRequest']>().toEqualTypeOf<boolean | undefined>();
+    expectTypeOf<MaskoraNestModuleOptions['maskResponse']>().toEqualTypeOf<boolean | undefined>();
+
+    expectTypeOf(createMaskoraPino).toBeFunction();
+    expectTypeOf(createMaskoraWinston).toBeFunction();
+    expectTypeOf(createMaskoraConsole).toBeFunction();
+    expectTypeOf(maskoraExpress()).toEqualTypeOf<ExpressMiddleware>();
+    expectTypeOf(maskoraFastify).toEqualTypeOf<MaskoraFastifyPlugin>();
+    expectTypeOf<ExpressRequest['maskora']>().toEqualTypeOf<MaskedHttpRequest | undefined>();
+    expectTypeOf<FastifyRequest['maskora']>().toEqualTypeOf<MaskedHttpRequest | undefined>();
+    expectTypeOf(MaskoraModule).toBeObject();
+    expectTypeOf(MaskoraInterceptor).toBeConstructibleWith();
+    expectTypeOf(MaskoraService).toBeConstructibleWith();
+
+    expect(instance.isSensitiveKey('password')).toBe(true);
+  });
+
+  it('enforces compile-time errors on invalid configurations via @ts-expect-error', () => {
+    const _badFailureMode: MaskoraOptions = {
+      // @ts-expect-error Invalid failureMode literal
+      failureMode: 'ignore',
+    };
+
+    const _badDetectorValue: MaskoraOptions = {
+      // @ts-expect-error detectors.email expects boolean
+      detectors: { email: 'true' },
+    };
+
+    const _badLimitType: MaskoraOptions = {
+      // @ts-expect-error limits.maxDepth expects number
+      limits: { maxDepth: '64' },
+    };
+
+    const _badPatternType: CustomPattern = {
+      name: 'bad',
+      // @ts-expect-error pattern expects RegExp
+      pattern: 'secret',
+    };
+
+    expect(_badFailureMode).toBeDefined();
+    expect(_badDetectorValue).toBeDefined();
+    expect(_badLimitType).toBeDefined();
+    expect(_badPatternType).toBeDefined();
+  });
+});

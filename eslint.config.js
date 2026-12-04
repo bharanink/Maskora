@@ -4,7 +4,16 @@ import eslintConfigPrettier from 'eslint-config-prettier';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**'],
+    ignores: [
+      'dist/**',
+      'docs/.vitepress/dist/**',
+      'docs/.vitepress/cache/**',
+      'node_modules/**',
+      'coverage/**',
+      'benchmarks/.cache/**',
+      'examples/.cache/**',
+      '.consumer-test-*/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked.map((config) => ({

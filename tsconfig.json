@@ -24,6 +24,7 @@
   "include": [
     "src/**/*.ts",
     "tests/**/*.ts",
+    "benchmarks/**/*.ts",
     "examples/**/*.ts",
     "tsup.config.ts",
     "vitest.config.ts"

@@ -3,8 +3,8 @@
  */
 
 export { maskCreditCard } from './credit-card';
-export { maskEmail } from './email';
-export { maskGeneric, maskTrailingDigits } from './generic';
+export { maskEmail, type EmailMaskingOptions } from './email';
+export { maskGeneric, maskTrailingDigits, type DigitMaskingOptions } from './generic';
 export { DEFAULT_PASSWORD_MASK, maskPassword } from './password';
 export { maskPhone } from './phone';
 export { maskToken } from './token';

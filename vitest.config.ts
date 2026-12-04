@@ -6,5 +6,11 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     globals: false,
     clearMocks: true,
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary', 'lcov'],
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.d.ts', 'src/**/types.ts'],
+    },
   },
 });

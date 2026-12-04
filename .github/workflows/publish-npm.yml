@@ -1,0 +1,132 @@
+name: Publish Package to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing Git tag to release (for example v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  validate-and-publish:
+    name: Validate & Publish maskora to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: npm-release
+      url: https://www.npmjs.com/package/maskora
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Determine target Git ref and expected version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+          else
+            TAG="${{ inputs.tag }}"
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag '$TAG' must match SemVer format vX.Y.Z."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout exact release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Verify package.json, CHANGELOG.md, and non-duplicate npm version
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED_VERSION="${{ steps.meta.outputs.version }}"
+          PKG_NAME=$(node -p "require('./package.json').name")
+          PKG_VERSION=$(node -p "require('./package.json').version")
+
+          if [ "$PKG_NAME" != "maskora" ]; then
+            echo "::error::Unexpected package name '$PKG_NAME' (expected 'maskora')."
+            exit 1
+          fi
+          if [ "$PKG_VERSION" != "$EXPECTED_VERSION" ]; then
+            echo "::error::Tag version '$EXPECTED_VERSION' does not match package.json version '$PKG_VERSION'."
+            exit 1
+          fi
+          if ! grep -q "## \[$PKG_VERSION\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md is missing an entry heading for '## [$PKG_VERSION]'."
+            exit 1
+          fi
+          if npm view "maskora@$PKG_VERSION" version >/dev/null 2>&1; then
+            echo "::error::maskora@$PKG_VERSION is already published on npm. Refusing duplicate release."
+            exit 1
+          fi
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+          cache: 'npm'
+
+      - name: Ensure npm supports OIDC Trusted Publishing
+        run: npm install -g npm@latest
+
+      - name: Install dependencies cleanly from lockfile
+        run: npm ci
+
+      - name: Run full release validation checks
+        run: |
+          npm run format:check
+          npm run lint
+          npm run typecheck
+          npm run build
+          npm test
+          npm run examples:check
+          npm run test:types
+
+      - name: Audit runtime production dependencies
+        run: npm audit --omit=dev
+
+      - name: Inspect package tarball and test clean external consumer install
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm pack --dry-run
+          TARBALL=$(npm pack --silent)
+          WORK_DIR=$(mktemp -d)
+          trap 'rm -rf "$WORK_DIR" "$TARBALL"' EXIT
+
+          cp "$TARBALL" "$WORK_DIR/"
+          cd "$WORK_DIR"
+          npm init -y >/dev/null
+          npm install "./$TARBALL" >/dev/null
+
+          # Verify core CommonJS and ESM work with zero optional peer dependencies installed
+          node -e "const assert=require('node:assert/strict'); const {mask,createMaskora}=require('maskora'); assert.equal(mask({password:'abc'}).password,'********'); assert.equal(createMaskora().diagnostics().version,'${{ steps.meta.outputs.version }}');"
+          node --input-type=module -e "import assert from 'node:assert/strict'; import {mask,createMaskora} from 'maskora'; import {createMaskoraConsole} from 'maskora/console'; assert.equal(mask({password:'abc'}).password,'********'); assert.equal(typeof createMaskoraConsole,'function');"
+
+      - name: Publish package to npm with provenance
+        env:
+          # Empty unless NPM_TOKEN secret is explicitly configured as fallback;
+          # npm Trusted Publishing uses GitHub OIDC (`id-token: write`) when unauthenticated by token.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
+
+      - name: Verify published package on npm registry
+        run: npm view "maskora@${{ steps.meta.outputs.version }}" version dist-tags repository.url
