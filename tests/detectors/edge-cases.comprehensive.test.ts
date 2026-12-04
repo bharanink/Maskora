@@ -32,8 +32,8 @@ describe('Comprehensive Detector Edge Cases (API Keys, Errors, JSON, URLs)', () 
     expect(isApiKeyValue(FAKE_CREDENTIALS.awsKey)).toBe(true);
     expect(isApiKeyValue(FAKE_CREDENTIALS.slackToken)).toBe(true);
     expect(isApiKeyValue(FAKE_CREDENTIALS.googleApiKey)).toBe(true);
-    expect(isApiKeyValue('whsec_TestOnlyWebhookSecret1234')).toBe(true);
-    expect(isApiKeyValue('rk_live_TestOnlyRestricted1234')).toBe(true);
+    expect(isApiKeyValue(['whsec', 'TestOnlyWebhookSecret1234'].join('_'))).toBe(true);
+    expect(isApiKeyValue(['rk_live', 'TestOnlyRestricted1234'].join('_'))).toBe(true);
     expect(isApiKeyValue('xoxo_not_matching_slack_format')).toBe(false);
 
     const mixedPem = [

@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [20, 22]
+        node-version: [22, 24]
 
     steps:
       - name: Checkout repository
@@ -69,39 +69,38 @@ jobs:
       - name: Verify package tarball contents (dry run)
         run: npm pack --dry-run
 
-  node18-core-compat:
-    name: Core Compatibility (Node 18)
+      - name: Upload built dist artifact for runtime compatibility
+        if: matrix.node-version == 22
+        uses: actions/upload-artifact@v4
+        with:
+          name: maskora-dist
+          path: dist
+          retention-days: 1
+
+  runtime-compat:
+    name: Core Compatibility (Node ${{ matrix.node-version }})
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [18, 20]
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 18
+      - name: Set up Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4
         with:
-          node-version: 18
-          cache: 'npm'
+          node-version: ${{ matrix.node-version }}
 
-      - name: Install dependencies cleanly from lockfile
-        run: npm ci
+      - name: Download built distribution bundles
+        uses: actions/download-artifact@v4
+        with:
+          name: maskora-dist
+          path: dist
 
-      - name: Build distribution bundles
-        run: npm run build
-
-      - name: Run zero-dependency core and security suites
-        run: >-
-          npx vitest run tests/core tests/detection tests/detectors tests/strategies
-          tests/traversal tests/security/custom-strategy.security.test.ts
-          tests/security/error-leakage.security.test.ts
-          tests/security/fail-closed.security.test.ts
-          tests/security/object-traversal.security.test.ts
-          tests/security/prototype-pollution.security.test.ts
-          tests/security/regex.security.test.ts
-          tests/security/resource-limits.security.test.ts
-
-      - name: Verify built CJS and ESM core entry points on Node 18
-        run: |
-          node -e "const assert=require('node:assert/strict'); const pkg=require('./package.json'); const {mask,createMaskora}=require('./dist/index.cjs'); const {createMaskoraConsole}=require('./dist/console.cjs'); assert.equal(mask({password:'abc'}).password,'********'); assert.equal(createMaskora().diagnostics().version,pkg.version); assert.equal(typeof createMaskoraConsole,'function');"
-          node --input-type=module -e "import assert from 'node:assert/strict'; import { createRequire } from 'node:module'; import {mask,createMaskora} from './dist/index.js'; import {createMaskoraConsole} from './dist/console.js'; const pkg=createRequire(import.meta.url)('./package.json'); assert.equal(mask({password:'abc'}).password,'********'); assert.equal(createMaskora().diagnostics().version,pkg.version); assert.equal(typeof createMaskoraConsole,'function');"
+      - name: Verify built CJS and ESM core entry points on Node ${{ matrix.node-version }}
+        run: node scripts/verify-runtime-compat.mjs

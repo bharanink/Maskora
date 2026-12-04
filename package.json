@@ -175,7 +175,7 @@
     "@nestjs/platform-express": "^12.6.3",
     "@types/express": "^5.0.6",
     "@types/node": "^22.10.0",
-    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.17.0",
     "eslint-config-prettier": "^9.1.0",
     "express": "^5.3.0",
@@ -187,8 +187,11 @@
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.19.0",
-    "vitepress": "^1.6.4",
-    "vitest": "^2.1.8",
+    "vitepress": "^2.0.0-alpha.21",
+    "vitest": "^5.1.2",
     "winston": "^3.19.0"
+  },
+  "overrides": {
+    "esbuild": "^0.28.2"
   }
 }

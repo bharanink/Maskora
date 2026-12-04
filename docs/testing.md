@@ -5,7 +5,7 @@ description: Run Maskora unit, traversal, detector, logger/framework integration
 
 # Testing & Verification Guide
 
-Maskora maintains comprehensive unit, traversal, detection, strategy, integration, security, performance, TypeScript, and installed-consumer compatibility suites using **Vitest** (`v2.1.x`) and `@vitest/coverage-v8`.
+Maskora maintains comprehensive unit, traversal, detection, strategy, integration, security, performance, TypeScript, and installed-consumer compatibility suites using **Vitest** (`v5.1.x`) and `@vitest/coverage-v8`.
 
 ## 1. Running Tests Locally
 
@@ -40,11 +40,11 @@ Maskora maintains comprehensive unit, traversal, detection, strategy, integratio
 ## 3. Supported Node.js Versions
 
 - Engines target: `>= 18.0.0`
-- CI validates the full suite (including optional third-party peer integrations) on Node.js **`20`** and **`22`**, plus a dedicated **Node `18` Core Compatibility** job running all zero-dependency core, detector, strategy, traversal, and core security suites against the `node18`-targeted `dist/` bundles.
+- CI validates the full Vitest suite (including coverage, TypeScript compatibility, examples, and optional third-party peer integrations) on Node.js **`22`** and **`24`**, plus dedicated **Core Compatibility** jobs running zero-dependency ESM & CJS runtime verification (`node scripts/verify-runtime-compat.mjs`) against the `node18`-targeted `dist/` bundles on Node.js **`18`** and **`20`**.
 
 ## 4. Known Testing Limitations
 
-- **Upstream peer `devDependencies` on Node 18:** Test/integration devDependencies pinned in `package-lock.json` (`fastify@5`, `pino@10`, `@nestjs/core@12`) require Node `>= 20` or `>= 22`, whereas Maskora's zero-dependency `dist/` runtime bundles compile to `target: 'node18'` and pass core & CJS/ESM tests on Node 18 cleanly.
+- **Dev tooling vs. runtime target (`>= 18.0.0`):** Test and documentation devDependencies (`vitest@5`, `vitepress@2`, `@nestjs/core@12`) require Node `>= 22` at dev/CI-runner time, whereas Maskora's zero-dependency `dist/` runtime bundles compile to `target: 'node18'` and are verified directly on Node `18` and `20`.
 - **Single-process performance thresholds:** Micro-benchmarks vary across CPU hardware; CI relies on deterministic correctness, security, and broad allocation/regression checks rather than brittle millisecond assertions.
 - **Node 22 CJS `require(esm)` experimental warning:** When loading `dist/nestjs.cjs` alongside NestJS v12 under Node 22, Node prints an `ExperimentalWarning` on stderr; functionality and assertions succeed cleanly.
 - **Optional ReDoS timeout tests:** Child-process timeout tests (`tests/security/regex.security.test.ts`) verify bounded catastrophic backtracking outside the main Vitest runner because native JS `RegExp` lacks a per-match built-in timeout.
