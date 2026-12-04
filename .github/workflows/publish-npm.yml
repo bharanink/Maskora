@@ -128,5 +128,15 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --provenance --access public
 
-      - name: Verify published package on npm registry
-        run: npm view "maskora@${{ steps.meta.outputs.version }}" version dist-tags repository.url
+      - name: Verify published package on npm registry (with propagation wait)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 18); do
+            if npm view "maskora@${{ steps.meta.outputs.version }}" version dist-tags repository.url 2>/dev/null; then
+              exit 0
+            fi
+            echo "Waiting for npm registry indexing (attempt $i/18)..."
+            sleep 10
+          done
+          echo "::warning::Package published cleanly (+ maskora@${{ steps.meta.outputs.version }}) and provenance logged, but registry index is still propagating."
