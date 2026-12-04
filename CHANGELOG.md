@@ -2,11 +2,11 @@
 
 All notable changes to **Maskora** (`maskora`) will be documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project intends to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once `1.0.0` is released.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> **Status:** Maskora `v0.1.0` is currently in pre-release development (`[Unreleased]`) and has **not** yet been published to npm.
+## [Unreleased]
 
-## [Unreleased] — `0.1.0`
+## [0.1.0] — Initial Public Release
 
 ### Added
 
