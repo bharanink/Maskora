@@ -1,6 +1,12 @@
 src/
 tests/
 examples/
+docs/
+benchmarks/
+coverage/
+scripts/
+.github/
+.consumer-test-*/
 tsconfig.json
 tsup.config.ts
 vitest.config.ts

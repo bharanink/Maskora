@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest';
 interface PackageJsonShape {
   readonly name: string;
   readonly version: string;
+  readonly license?: string;
+  readonly publishConfig?: { readonly access?: string };
   readonly repository?: { readonly url?: string };
   readonly homepage?: string;
   readonly bugs?: { readonly url?: string };
@@ -28,18 +30,27 @@ const pkg = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf8')) a
 describe('DX: Package metadata, exports, ESM and CommonJS compatibility', () => {
   it('defines accurate package metadata, zero runtime dependencies, and scoped shipped files', () => {
     expect(pkg.name).toBe('maskora');
+    expect(pkg.license).toBe('MIT');
+    expect(pkg.publishConfig?.access).toBe('public');
     expect(pkg.dependencies).toBeUndefined();
     expect(pkg.repository?.url).toBe('git+https://github.com/bharanink/Maskora.git');
     expect(pkg.homepage).toBe('https://github.com/bharanink/Maskora#readme');
     expect(pkg.bugs?.url).toBe('https://github.com/bharanink/Maskora/issues');
 
     expect(pkg.files).toEqual(
-      expect.arrayContaining(['dist', 'README.md', 'LICENSE', 'SECURITY.md']),
+      expect.arrayContaining(['dist', 'README.md', 'LICENSE', 'SECURITY.md', 'CHANGELOG.md']),
     );
     expect(pkg.files).not.toContain('src');
     expect(pkg.files).not.toContain('tests');
     expect(pkg.files).not.toContain('benchmarks');
     expect(pkg.files).not.toContain('examples');
+    expect(pkg.files).not.toContain('docs');
+    expect(existsSync(resolve(rootDir, '.github/workflows/publish-npm.yml'))).toBe(true);
+    expect(existsSync(resolve(rootDir, 'docs/release-process.md'))).toBe(true);
+    expect(existsSync(resolve(rootDir, 'docs/release-recovery.md'))).toBe(true);
+
+    const distFiles = readdirSync(resolve(rootDir, 'dist'));
+    expect(distFiles.some((file) => file.endsWith('.map'))).toBe(false);
   });
 
   it('ships valid ESM, CJS, and declaration files for every package subpath', async () => {
