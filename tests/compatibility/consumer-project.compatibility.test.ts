@@ -75,7 +75,7 @@ const { createMaskoraWinston } = require('maskora/winston');
 
 assert.deepEqual(mask({ password: 'demo', ok: true }), { password: '********', ok: true });
 const m = createMaskora();
-assert.equal(m.diagnostics().version, '0.1.0');
+assert.equal(m.diagnostics().version, '0.1.1');
 assert.equal(typeof createMaskoraConsole, 'function');
 assert.equal(typeof maskoraExpress, 'function');
 assert.equal(typeof maskoraFastify, 'function');

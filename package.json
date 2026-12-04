@@ -1,6 +1,6 @@
 {
   "name": "maskora",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Protect Sensitive Data. Simplify Development. A lightweight, zero-dependency data masking and redaction library for Node.js.",
   "keywords": [
     "nodejs",
@@ -15,7 +15,7 @@
     "secrets"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/bharanink/Maskora#readme",
+  "homepage": "https://bharanink.github.io/Maskora/",
   "bugs": {
     "url": "https://github.com/bharanink/Maskora/issues"
   },

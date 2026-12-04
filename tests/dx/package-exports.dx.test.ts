@@ -34,7 +34,7 @@ describe('DX: Package metadata, exports, ESM and CommonJS compatibility', () => 
     expect(pkg.publishConfig?.access).toBe('public');
     expect(pkg.dependencies).toBeUndefined();
     expect(pkg.repository?.url).toBe('git+https://github.com/bharanink/Maskora.git');
-    expect(pkg.homepage).toBe('https://github.com/bharanink/Maskora#readme');
+    expect(pkg.homepage).toBe('https://bharanink.github.io/Maskora/');
     expect(pkg.bugs?.url).toBe('https://github.com/bharanink/Maskora/issues');
 
     expect(pkg.files).toEqual(

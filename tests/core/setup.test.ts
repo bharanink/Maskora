@@ -11,7 +11,7 @@ import {
 describe('Maskora Phase 1 setup', () => {
   it('exposes accurate package metadata', () => {
     expect(PACKAGE_METADATA.name).toBe('maskora');
-    expect(PACKAGE_METADATA.version).toBe('0.1.0');
+    expect(PACKAGE_METADATA.version).toBe('0.1.1');
   });
 
   it('resolves default configuration without mutating caller input', () => {

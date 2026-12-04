@@ -2,7 +2,7 @@
 
 > **Protect Sensitive Data. Simplify Development.**
 
-> **Release `v0.1.0`:** Zero-dependency sensitive-data masking and redaction library for Node.js (`>= 18.0.0`) and TypeScript. Built for logs, API payloads, HTTP middleware, and error reporting.
+> **Release `v0.1.1`:** Zero-dependency sensitive-data masking and redaction library for Node.js (`>= 18.0.0`) and TypeScript. Built for logs, API payloads, HTTP middleware, and error reporting.
 
 ---
 

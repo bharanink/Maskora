@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.1] — Website Link & CI Compatibility Patch
+
+### Changed
+
+- Updated `package.json` `homepage` metadata to the live VitePress documentation site (`https://bharanink.github.io/Maskora/`).
+- Added `.gitattributes` enforcing LF line endings consistently across Linux and Windows CI environments.
+- Fixed Node 18 compatibility in repository scripts (`dirname(fileURLToPath(import.meta.url))`) and added a dedicated Node 18 Core Compatibility job alongside the full Node 20 and 22 CI matrix.
+
 ## [0.1.0] — Initial Public Release
 
 ### Added

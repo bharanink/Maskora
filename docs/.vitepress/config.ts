@@ -182,7 +182,7 @@ export default defineConfig({
             name: 'Maskora',
             applicationCategory: 'DeveloperApplication',
             operatingSystem: 'Node.js >= 18.0.0',
-            softwareVersion: '0.1.0',
+            softwareVersion: '0.1.1',
             description: resolvedDescription,
             url: `${CANONICAL_BASE_URL}/`,
             codeRepository: GITHUB_REPO_URL,
