@@ -31,5 +31,6 @@ assert.equal(
   'Connection failed for postgres://user:[REDACTED]@db.local:5432/app',
 );
 
-console.info('Typed account:', safeAccount);
-console.info('Typed error:', safeError.message);
+console.info(
+  'Verified typed masking example: AccountSummary fields and MaskedError sanitized without mutating input.',
+);

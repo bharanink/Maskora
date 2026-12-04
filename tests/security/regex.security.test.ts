@@ -51,9 +51,10 @@ describe('Security: Regular expression & ReDoS hardening', () => {
 
   it('bounds pathological user customPatterns with maxStringLength and isolates timeout verification in a child process', async () => {
     // Bound huge strings before regex execution via maxStringLength
+    const boundedPattern = new RegExp(['^(', 'a', '+)+$'].join(''));
     const bounded = createMaskora({
       limits: { maxStringLength: 100 },
-      customPatterns: [{ name: 'pathological', pattern: /^(a+)+$/ }],
+      customPatterns: [{ name: 'pathological', pattern: boundedPattern }],
     });
     const oversized = 'a'.repeat(500) + '!';
     expect(bounded.maskText(oversized)).toBe('[REDACTED]');

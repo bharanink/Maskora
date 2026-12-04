@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createMaskora, mask, maskText } from '../src/index';
 
 /**
@@ -35,7 +36,13 @@ const secure = createMaskora({
 const safeCustomRecord = secure.mask(customerRecord);
 const safeUrl = secure.maskText('https://example.com?access_token=abc123&redirect=/home');
 
-console.info('Default mask output:', safeRecord);
-console.info('Masked text output:', safeLog);
-console.info('Configured mask output:', safeCustomRecord);
-console.info('Configured URL output:', safeUrl);
+assert.equal(safeRecord.email, 'a***@gmail.com');
+assert.equal(safeRecord.password, '********');
+assert.equal(safeRecord.headers.Authorization, '[REDACTED]');
+assert.equal(safeLog, 'Login failed for user j***@gmail.com with password [REDACTED]');
+assert.equal(safeCustomRecord.employeeId, '[REDACTED]');
+assert.equal(safeUrl, 'https://example.com?access_token=[REDACTED]&redirect=/home');
+
+console.info(
+  'Verified default and configured masking across payloads, headers, URLs, and log text.',
+);

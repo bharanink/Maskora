@@ -3,6 +3,7 @@
  * invoking getters or polluting Object.prototype.
  */
 
+import assert from 'node:assert/strict';
 import { mask } from '../../src/index';
 
 const userNode: Record<string, unknown> = {
@@ -21,5 +22,15 @@ Object.defineProperty(userNode, 'computedGetter', {
   },
 });
 
-const masked = mask(userNode);
-console.info('Circular graph output:', masked);
+const masked = mask(userNode) as {
+  username: unknown;
+  password: unknown;
+  self: unknown;
+  items: unknown[];
+};
+assert.equal(masked.username, 'arun');
+assert.equal(masked.password, '********');
+assert.equal(masked.self, '[Circular]');
+assert.deepEqual(masked.items[0], { token: '[REDACTED]' });
+assert.equal(masked.items[1], '[Circular]');
+console.info('Verified circular reference markers and getter-safe object traversal.');

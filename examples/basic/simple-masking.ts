@@ -10,6 +10,7 @@
  *   Masked log:  'Login failed for user j***@example.com with password [REDACTED]'
  */
 
+import assert from 'node:assert/strict';
 import { mask, maskText } from '../../src/index';
 
 const payload = {
@@ -22,5 +23,9 @@ const payload = {
 const safePayload = mask(payload);
 const safeLog = maskText('Login failed for user john@example.com with password sample_secret_99');
 
-console.info('Masked user:', safePayload);
-console.info('Masked log:', safeLog);
+assert.equal(safePayload.email, 'a***@example.com');
+assert.equal(safePayload.password, '********');
+assert.equal(payload.password, 'example-only-password');
+assert.equal(safeLog, 'Login failed for user j***@example.com with password [REDACTED]');
+
+console.info('Verified basic zero-config masking for user payload and log text.');
