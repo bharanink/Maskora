@@ -174,7 +174,7 @@
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
     "@types/express": "^5.0.6",
-    "@types/node": "^22.10.0",
+    "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.17.0",
     "eslint-config-prettier": "^9.1.0",
