@@ -1,5 +1,12 @@
 # Maskora
 
+[![CI](https://github.com/bharanink/Maskora/actions/workflows/ci.yml/badge.svg)](https://github.com/bharanink/Maskora/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/maskora.svg)](https://www.npmjs.com/package/maskora)
+[![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18.0.0-0f766e)](https://nodejs.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![Documentation](https://img.shields.io/badge/docs-maskora-0f766e)](https://bharanink.github.io/Maskora/)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-ffdd00?logo=buymeacoffee&logoColor=111827)](https://buymeacoffee.com/bharanink)
+
 > **Protect Sensitive Data. Simplify Development.**
 
 > **Release `v0.1.1`:** Zero-dependency sensitive-data masking and redaction library for Node.js (`>= 18.0.0`) and TypeScript. Built for logs, API payloads, HTTP middleware, and error reporting.
@@ -253,6 +260,7 @@ Read [docs/security.md](./docs/security.md) and [docs/performance.md](./docs/per
 - **GitHub Repository:** https://github.com/bharanink/Maskora
 - **Issue Reporting (Non-Security Bugs & Requests):** https://github.com/bharanink/Maskora/issues
 - **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md) for branch naming, commit guidelines, pull request checks, and running `npm run check`.
+- **Governance & Code of Conduct:** See [GOVERNANCE.md](./GOVERNANCE.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
 - **Vulnerability Reporting:** **Please do not report security vulnerabilities publicly.** Follow [SECURITY.md](./SECURITY.md) for coordinated private disclosure via GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`).
 - **Support Maskora:** If Maskora helps protect sensitive data in your projects, you can support maintenance via [Buy Me a Coffee](https://buymeacoffee.com/bharanink).
 - **License:** [MIT](./LICENSE)

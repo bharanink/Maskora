@@ -84,6 +84,10 @@ Individual commands:
 
 Please do **not** report security vulnerabilities in public issues, discussions, or pull requests. Follow [SECURITY.md](./SECURITY.md) for coordinated private disclosure via GitHub Security Advisories.
 
-## 8. Supporting Maskora
+## 8. Governance & Code of Conduct
+
+All contributors and maintainers agree to follow [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) and project stewardship guidelines in [GOVERNANCE.md](./GOVERNANCE.md).
+
+## 9. Supporting Maskora
 
 If you find Maskora useful in production or open-source work, you can support ongoing development on [Buy Me a Coffee](https://buymeacoffee.com/bharanink).

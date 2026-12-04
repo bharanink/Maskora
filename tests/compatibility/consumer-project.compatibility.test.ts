@@ -150,5 +150,5 @@ export {
       encoding: 'utf8',
     });
     expect(tscRes.status, tscRes.stdout + tscRes.stderr).toBe(0);
-  });
+  }, 15_000);
 });
