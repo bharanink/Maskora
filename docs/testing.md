@@ -40,10 +40,11 @@ Maskora maintains comprehensive unit, traversal, detection, strategy, integratio
 ## 3. Supported Node.js Versions
 
 - Engines target: `>= 18.0.0`
-- CI validates Node.js LTS matrix: `18`, `20`, `22`
+- CI validates the full suite (including optional third-party peer integrations) on Node.js **`20`** and **`22`**, plus a dedicated **Node `18` Core Compatibility** job running all zero-dependency core, detector, strategy, traversal, and core security suites against the `node18`-targeted `dist/` bundles.
 
 ## 4. Known Testing Limitations
 
+- **Upstream peer `devDependencies` on Node 18:** Test/integration devDependencies pinned in `package-lock.json` (`fastify@5`, `pino@10`, `@nestjs/core@12`) require Node `>= 20` or `>= 22`, whereas Maskora's zero-dependency `dist/` runtime bundles compile to `target: 'node18'` and pass core & CJS/ESM tests on Node 18 cleanly.
 - **Single-process performance thresholds:** Micro-benchmarks vary across CPU hardware; CI relies on deterministic correctness, security, and broad allocation/regression checks rather than brittle millisecond assertions.
 - **Node 22 CJS `require(esm)` experimental warning:** When loading `dist/nestjs.cjs` alongside NestJS v12 under Node 22, Node prints an `ExperimentalWarning` on stderr; functionality and assertions succeed cleanly.
 - **Optional ReDoS timeout tests:** Child-process timeout tests (`tests/security/regex.security.test.ts`) verify bounded catastrophic backtracking outside the main Vitest runner because native JS `RegExp` lacks a per-match built-in timeout.

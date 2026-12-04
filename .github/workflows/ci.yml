@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [18, 20, 22]
+        node-version: [20, 22]
 
     steps:
       - name: Checkout repository
@@ -68,3 +68,40 @@ jobs:
 
       - name: Verify package tarball contents (dry run)
         run: npm pack --dry-run
+
+  node18-core-compat:
+    name: Core Compatibility (Node 18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: 'npm'
+
+      - name: Install dependencies cleanly from lockfile
+        run: npm ci
+
+      - name: Build distribution bundles
+        run: npm run build
+
+      - name: Run zero-dependency core and security suites
+        run: >-
+          npx vitest run tests/core tests/detection tests/detectors tests/strategies
+          tests/traversal tests/security/custom-strategy.security.test.ts
+          tests/security/error-leakage.security.test.ts
+          tests/security/fail-closed.security.test.ts
+          tests/security/object-traversal.security.test.ts
+          tests/security/prototype-pollution.security.test.ts
+          tests/security/regex.security.test.ts
+          tests/security/resource-limits.security.test.ts
+
+      - name: Verify built CJS and ESM core entry points on Node 18
+        run: |
+          node -e "const assert=require('node:assert/strict'); const {mask,createMaskora}=require('./dist/index.cjs'); const {createMaskoraConsole}=require('./dist/console.cjs'); assert.equal(mask({password:'abc'}).password,'********'); assert.equal(createMaskora().diagnostics().version,'0.1.0'); assert.equal(typeof createMaskoraConsole,'function');"
+          node --input-type=module -e "import assert from 'node:assert/strict'; import {mask,createMaskora} from './dist/index.js'; import {createMaskoraConsole} from './dist/console.js'; assert.equal(mask({password:'abc'}).password,'********'); assert.equal(createMaskora().diagnostics().version,'0.1.0'); assert.equal(typeof createMaskoraConsole,'function');"
