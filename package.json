@@ -169,7 +169,7 @@
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run build && npm test && npm run examples:check"
   },
   "devDependencies": {
-    "@eslint/js": "^9.17.0",
+    "@eslint/js": "^10.0.1",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
