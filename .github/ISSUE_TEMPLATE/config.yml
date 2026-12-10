@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability Reporting (Private)
+    url: https://github.com/bharanink/Maskora/security/advisories/new
+    about: Report secret leaks, ReDoS, prototype pollution, or integration bypass issues privately (never in public issues).
+  - name: GitHub Discussions & Feedback
+    url: https://github.com/bharanink/Maskora/discussions
+    about: Ask questions, share Maskora usage in your project, or propose ideas before opening an issue.

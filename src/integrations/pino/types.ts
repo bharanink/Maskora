@@ -15,6 +15,7 @@ export interface PinoLikeLogger {
   readonly error: PinoLogMethod;
   readonly fatal: PinoLogMethod;
   readonly silent?: PinoLogMethod;
+  readonly bindings?: () => Record<string, unknown>;
   readonly child?: (bindings: Record<string, unknown>) => PinoLikeLogger;
 }
 

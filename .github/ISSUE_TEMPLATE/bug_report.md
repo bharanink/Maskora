@@ -11,7 +11,7 @@ labels: bug
 
 ## Environment
 
-- **Maskora version:** (e.g. `0.1.0`)
+- **Maskora version:** (e.g. `0.1.2`)
 - **Node.js version:** (e.g. `20.x` or `22.x`)
 - **Module format:** ESM / CommonJS / TypeScript
 

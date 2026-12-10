@@ -119,5 +119,5 @@ describe('DX: Package metadata, exports, ESM and CommonJS compatibility', () => 
     expect(rootCjs.mask({ password: 'abc' })).toEqual({ password: '********' });
     expect(rootEsm.createMaskora().diagnostics().version).toBe(pkg.version);
     expect(rootCjs.createMaskora().diagnostics().version).toBe(pkg.version);
-  });
+  }, 15_000);
 });

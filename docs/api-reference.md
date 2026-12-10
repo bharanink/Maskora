@@ -147,7 +147,7 @@ maskora.isSensitiveKey('hasPassword'); // false (boolean flag guard)
 ```typescript
 const info = maskora.diagnostics();
 // {
-//   version: '0.1.0',
+//   version: '0.1.2',
 //   activeDetectors: ['apiKey', 'connectionString', 'creditCard', ...],
 //   customSensitiveKeyCount: 1,
 //   customPatternCount: 0,
@@ -174,7 +174,7 @@ const info = maskora.diagnostics();
 | `DEFAULT_CONFIG`            | `{ replacement: '[REDACTED]', maxDepth: 64 }`                                      | Frozen Phase 1/2 config defaults                              |
 | `DEFAULT_LIMITS`            | `{ maxDepth: 64, maxNodes: 10000, maxStringLength: 100000, maxArrayLength: 5000 }` | Frozen default `ResolvedResourceLimits`                       |
 | `DEFAULT_DETECTOR_SETTINGS` | All 10 detectors `true`                                                            | Frozen default `ResolvedDetectorSettings`                     |
-| `PACKAGE_METADATA`          | `{ name: 'maskora', version: '0.1.0', description: ... }`                          | Frozen package identity constant                              |
+| `PACKAGE_METADATA`          | `{ name: 'maskora', version: '0.1.2', description: ... }`                          | Frozen package identity constant                              |
 | `resolveConfig(config?)`    | `(config?: MaskoraConfig) => ResolvedMaskoraConfig`                                | Normalizes basic Phase 1/2 `{ replacement, maxDepth }` config |
 | `createMaskContext(opt?)`   | `(options?: MaskOptions) => MaskContext`                                           | Creates frozen `{ config }` context wrapping `resolveConfig`  |
 

@@ -24,5 +24,5 @@ export interface PackageMetadata {
 
 export const PACKAGE_METADATA: PackageMetadata = Object.freeze({
   name: 'maskora',
-  version: '0.1.1',
+  version: '0.1.2',
 });

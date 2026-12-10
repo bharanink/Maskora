@@ -41,9 +41,11 @@ export interface WinstonFormatInfo {
   [key: symbol]: unknown;
 }
 
+export type WinstonFormatInput = WinstonFormatInfo | Error;
+
 export interface MaskoraWinstonFormat {
   readonly options: Readonly<Record<string, never>>;
-  transform(info: WinstonFormatInfo, opts?: unknown): WinstonFormatInfo;
+  transform(info: WinstonFormatInput, opts?: unknown): WinstonFormatInfo;
 }
 
 export interface MaskoraWinstonLeveledLogMethod {

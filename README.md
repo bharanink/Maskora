@@ -9,7 +9,7 @@
 
 > **Protect Sensitive Data. Simplify Development.**
 
-> **Release `v0.1.1`:** Zero-dependency sensitive-data masking and redaction library for Node.js (`>= 18.0.0`) and TypeScript. Built for logs, API payloads, HTTP middleware, and error reporting.
+> **Release `v0.1.2`:** Zero-dependency sensitive-data masking and redaction library for Node.js (`>= 18.0.0`) and TypeScript. Built for logs, API payloads, HTTP middleware, and error reporting.
 
 > **Website:** https://bharanink.github.io/Maskora/ · **Support:** [Buy Me a Coffee](https://buymeacoffee.com/bharanink)
 
@@ -194,14 +194,39 @@ See [docs/configuration.md](./docs/configuration.md) and [docs/masking-strategie
 
 ---
 
-## 6. Value-Based & Structural Detection
+## 6. Built-In Masking Rules, Nested Structures & Value Detection
 
-Even when a property key is generic (such as `note`, `message`, or `payload`), Maskora applies built-in structural detectors when enabled:
+Even when a property key is generic (such as `note`, `message`, or `payload`), Maskora applies normalized field rules plus structural detectors cleanly across **nested objects, arrays, `Map`, `Set`, `URL`, `Headers`, typed buffers, `Error` instances, and circular graphs**:
 
-- **Emails & Formatted/Contextual Phones:** Detects email addresses, formatted phone numbers (`+1-555-123-4567`), and contextual phones (`"Call me at 9876543210"`), while ignoring context-free bare numbers.
-- **Credit Cards:** Uses formatting validation and Luhn checksums (`isCreditCardValue` logic) to reduce false positives on order IDs.
-- **JWT-Shaped Tokens & API Keys:** Detects structural 3-part base64url JWT strings (format check only—does not verify signatures), `Bearer` tokens, PEM private keys (`-----BEGIN ... PRIVATE KEY-----`), and common prefixes (`sk_live_...`, `sk-...`, `ghp_...`, `AKIA...`, `xoxb-...`, `AIza...`).
-- **URLs, Connection Strings & Serialized JSON:** Masks passwords in database URIs (`postgres://`, `mongodb://`, `redis://`, `mysql://`, etc.), sensitive URL query parameters, and `{...}` / `[...]` JSON strings cleanly.
+```typescript
+import { mask } from 'maskora';
+
+const payload = {
+  requestId: 'req_101',
+  user: {
+    email: 'john.doe@example.com',
+    phone: '+1-555-345-6789',
+    password: 'sample-password',
+  },
+  connections: [
+    'postgresql://app:demo_pw@db.example.com:5432/app',
+    'mongodb://user:demo_pw@mongo.example.com:27017/app',
+  ],
+  headers: {
+    authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.dGVzdA.c2lnX2V4YW1wbGVfZmFrZQ',
+  },
+  note: 'Key sk_test_example_123456 paired with client 192.168.10.25',
+};
+
+const safe = mask(payload);
+// user.email -> 'j***@example.com', user.phone -> '*******6789', user.password -> '********'
+// connections -> passwords in Postgres & MongoDB URIs redacted
+// headers.authorization -> '[REDACTED]'
+// payload itself remains unmutated; circular references emit '[Circular]'
+```
+
+- **Built-in categories:** Passwords, emails, formatted/contextual phone numbers, structural 3-part JWT-like strings, `Bearer` tokens, API-key prefixes (`sk_live_...`, `sk-...`, `ghp_...`, `AKIA...`, `xoxb-...`, `AIza...`), Luhn-validated credit cards, PEM private-key blocks (`-----BEGIN ... PRIVATE KEY-----`), database URIs (`postgres://`, `mongodb://`, `redis://`, `mysql://`), sensitive URL query parameters, serialized `{...}` / `[...]` JSON blobs, and **opt-in IPv4 / IPv6 detection** (`detectors: { ip: true }` or `{ ipv4: true, ipv6: true }`).
+- **Rule precedence:** `customStrategies` -> `sensitiveKeys` / `customFields` -> built-in field/header/query rules -> value/format detectors -> `customPatterns`.
 
 See [docs/detection.md](./docs/detection.md) for all detection rules, false-positive guards, and limitations.
 
@@ -255,14 +280,17 @@ safeConsole.log({ email: 'user@example.com', apiKey: 'sk_example_123456' });
 
 ---
 
-## 8. Security Limitations & Performance Considerations
+## 8. Security Considerations, Benchmarks, Limitations & Troubleshooting
 
-- **Not a catch-all secret detector:** Pattern matching cannot detect every custom token, arbitrary high-entropy string, or unrecognized field name. Register application-specific fields via `sensitiveKeys` or `customPatterns`.
-- **No automatic global interception:** Maskora never monkey-patches `console.log`, `Error`, or framework internals behind the scenes.
-- **Synchronous execution with resource limits:** Traversal and masking run synchronously within configurable safety bounds (`maxDepth: 64`, `maxNodes: 10_000`, `maxStringLength: 100_000`, `maxArrayLength: 5_000`). Oversized inputs truncate fail-closed to `'[REDACTED]'`.
-- **Error hierarchy:** Invalid options, hostile `Proxy` inspections, or throwing `customStrategies` produce sanitized `MaskoraError` subclasses (`MaskoraConfigurationError`, `MaskoraMaskingError`, `MaskoraIntegrationError`) containing no raw secrets.
+- **Security design:** Never logs sensitive input internally, never embeds original secrets in `MaskoraError` messages, avoids ReDoS-prone regexes, skips getter accessors cleanly, protects `__proto__`/`constructor`/`prototype`, enforces fail-closed `'throw'` / `'redact'` modes, never modifies global prototypes or `globalThis.console`, has zero runtime dependencies, and emits zero telemetry or external network calls.
+- **Security limitations:** Automated detection is best-effort using normalized field names, structural patterns, and built-in detectors; it **cannot guarantee automatic detection of every arbitrary custom token or high-entropy string** without explicit `sensitiveKeys` / `customFields` or `customPatterns`. All logger and HTTP middleware integrations remain strictly opt-in.
+- **Reproducible benchmarks:** Run `npm run benchmark` (`node benchmarks/run.mjs`) to measure throughput and per-operation allocations across small/medium/sensitive-heavy/large objects, deep trees, arrays, Pino, Winston, Express, Fastify, and NestJS (representative `Node v22.12.0` / `win32 x64` sample results are published in [docs/performance.md](./docs/performance.md) and printed with dataset descriptions by `npm run benchmark`).
+- **Troubleshooting quick tips:**
+  - _`MaskoraIntegrationError` on `createMaskoraPino` / `createMaskoraWinston`:_ Verify optional peer dependency (`pino >= 8.0.0` or `winston >= 3.0.0`) is installed and pass either `{ maskora }` OR inline `MaskoraOptions`, not both.
+  - _Original data appears unmasked in Express/Fastify:_ Read `req.maskora` (or configure explicit `replaceRequest: true` opt-in).
+  - _`MaskoraConfigurationError` on custom `RegExp`:_ Ensure patterns use valid flags and pass ReDoS safety checks (`isSafeCustomPattern`).
 
-Read [docs/security.md](./docs/security.md) and [docs/performance.md](./docs/performance.md) for threat analysis, benchmark methodology, and tuning advice.
+Read [docs/security.md](./docs/security.md), [docs/performance.md](./docs/performance.md), and [docs/troubleshooting.md](./docs/troubleshooting.md) for details.
 
 ---
 
@@ -288,10 +316,11 @@ Read [docs/security.md](./docs/security.md) and [docs/performance.md](./docs/per
 
 ---
 
-## 10. Contributing, Issues, Security Reporting, Support & License
+## 10. Contributing, Feedback, Security Reporting, Support & License
 
 - **GitHub Repository:** https://github.com/bharanink/Maskora
-- **Issue Reporting (Non-Security Bugs & Requests):** https://github.com/bharanink/Maskora/issues
+- **Using Maskora in your project?** We collect zero telemetry or usage tracking—if Maskora helps your team, feel free to share voluntary feedback, integration requests, or real-world edge cases in [GitHub Discussions](https://github.com/bharanink/Maskora/discussions) or open a pull request!
+- **Issue Reporting (Non-Security Bugs & Requests):** https://github.com/bharanink/Maskora/issues (using `.github/ISSUE_TEMPLATE/` bug/feature templates)
 - **Contributing:** See [CONTRIBUTING.md](./CONTRIBUTING.md) for branch naming, commit guidelines, pull request checks, and running `npm run check`.
 - **Governance & Code of Conduct:** See [GOVERNANCE.md](./GOVERNANCE.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
 - **Vulnerability Reporting:** **Please do not report security vulnerabilities publicly.** Follow [SECURITY.md](./SECURITY.md) for coordinated private disclosure via GitHub Security Advisories (`https://github.com/bharanink/Maskora/security/advisories/new`).

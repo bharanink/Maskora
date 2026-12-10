@@ -1,6 +1,6 @@
 {
   "name": "maskora",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Protect Sensitive Data. Simplify Development. A lightweight, zero-dependency data masking and redaction library for Node.js.",
   "keywords": [
     "nodejs",

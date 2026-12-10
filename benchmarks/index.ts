@@ -109,6 +109,12 @@ function main(): void {
       `${padRight(r.name, 52)} | ${padLeft(formatOpsPerSec(r.opsPerSec), 10)} | ${padLeft(formatDurationNs(r.avgNs), 11)} | ${padLeft(formatDurationNs(r.medianNs), 11)} | ${padLeft(formatDurationNs(r.p95Ns), 11)} | ${padLeft(heapStr, 10)}`,
     );
   }
+
+  console.log('');
+  console.log('=== Input Descriptions ===');
+  for (const r of results) {
+    console.log(`- ${r.name}: ${r.datasetDescription}`);
+  }
 }
 
 main();

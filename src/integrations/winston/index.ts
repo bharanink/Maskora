@@ -24,6 +24,7 @@ import {
   type MaskoraWinstonLogger,
   type MaskoraWinstonOptions,
   type WinstonFormatInfo,
+  type WinstonFormatInput,
   type WinstonLikeLogger,
 } from './types';
 
@@ -34,6 +35,7 @@ export type {
   MaskoraWinstonLogger,
   MaskoraWinstonOptions,
   WinstonFormatInfo,
+  WinstonFormatInput,
   WinstonLeveledLogMethod,
   WinstonLikeLogger,
   WinstonLogEntry,
@@ -154,7 +156,7 @@ export function createMaskoraWinstonFormat(options?: MaskoraWinstonOptions): Mas
 
   return Object.freeze({
     options: Object.freeze({}),
-    transform(info: WinstonFormatInfo): WinstonFormatInfo {
+    transform(info: WinstonFormatInput): WinstonFormatInfo {
       const rawInfo: unknown = info;
       const safeLevel =
         typeof rawInfo === 'object' &&
