@@ -139,8 +139,67 @@ safeLogger.info('Login failed for %s', 'john@example.com');
 
 ---
 
-## 9. Limitations & Troubleshooting
+## 9. Native Options Mode (`createMaskoraPinoOptions`) — Recommended for New Loggers
 
-- **Bypassing the wrapper:** Calling `rawLogger.info(...)` directly bypasses Maskora completely. Share `safeLogger` across modules rather than keeping references to `rawLogger`.
-- **Original logger untouched:** `createMaskoraPino` does not mutate `rawLogger`'s prototype or methods and preserves `rawLogger` as `this`.
-- **Invalid logger target:** Passing `null`, primitives, or an object missing standard Pino leveled methods throws `MaskoraIntegrationError`.
+When creating a logger with `pino(...)`, `createMaskoraPinoOptions()` provides native `hooks.logMethod`, `formatters.bindings`, and `onChild` sanitization directly in Pino's configuration object:
+
+```typescript
+import pino from 'pino';
+import { createMaskoraPinoOptions } from 'maskora/pino';
+
+const logger = pino(
+  createMaskoraPinoOptions({
+    sensitiveKeys: ['employeeId'],
+    strategies: { email: { visibleLocalCharacters: 2 } },
+  }),
+);
+
+logger.info(
+  {
+    email: 'user@example.com',
+    password: 'sample-password',
+    employeeId: 'EMP-10234',
+  },
+  'User login',
+);
+```
+
+Composing with existing Pino options (`basePinoOptions`):
+
+```typescript
+import pino from 'pino';
+import { createMaskoraPinoOptions, type MaskoraPinoLoggerOptions } from 'maskora/pino';
+
+const pinoOptions: MaskoraPinoLoggerOptions = createMaskoraPinoOptions(
+  { replacement: '[MASKED]' },
+  {
+    level: 'debug',
+    name: 'payments-api',
+    formatters: {
+      bindings: (bindings) => ({ ...bindings, region: 'us-east-1' }),
+    },
+  },
+);
+
+const logger = pino(pinoOptions);
+const child = logger.child({ apiKey: 'sk_example_123456' });
+child.info('Child log with sanitized bindings');
+```
+
+---
+
+## 10. Supported Versions, Performance & Security Guarantees
+
+- **Supported Pino versions:** `pino >= 8.0.0` (verified on Pino `10.x` in CI; optional peer dependency—core `maskora` works without installing `pino`).
+- **Child logger bindings (`onChild`):** Maskora sanitizes `child(bindings)` metadata in `onChild` (since Pino resets `formatters.bindings` on child loggers) and passes only masked bindings to any custom `basePinoOptions.onChild`.
+- **Fail-closed error handling:** Masking runs synchronously in `hooks.logMethod` before serialization; under `failureMode: 'throw'`, Maskora throws a sanitized `MaskoraError` (`MaskoraMaskingError` or `MaskoraIntegrationError`) without emitting raw secrets. Mixing `{ maskora }` with inline `MaskoraOptions`, passing getters in options, or passing an invalid logger target when `pino` is not installed raises `MaskoraIntegrationError` (with install hint `npm install pino`).
+- **Performance:** Creates one immutable `MaskoraInstance` per `createMaskoraPinoOptions` / `createMaskoraPino` call and traverses log arguments once per log call. Reuse child/root loggers instead of rebuilding `MaskoraOptions` inside hot request loops.
+
+---
+
+## 11. Limitations & Troubleshooting
+
+- **Bypassing the wrapper:** Calling `rawLogger.info(...)` directly bypasses `createMaskoraPino(...)`. Prefer initializing Pino once with `pino(createMaskoraPinoOptions())` or share only `safeLogger`.
+- **Original logger untouched:** `createMaskoraPino` and `createMaskoraPinoOptions` never mutate `rawLogger`'s prototype or global Pino state.
+- **Invalid logger target or missing peer:** Passing `null`, primitives, or an object missing standard Pino leveled methods throws `MaskoraIntegrationError` (noting `npm install pino` if `pino` is not installed).
+- **Combining `{ maskora }` and inline `MaskoraOptions`:** Pass either `{ maskora }` OR inline `MaskoraOptions` (such as `{ sensitiveKeys: [...] }`), never both in the same options object.

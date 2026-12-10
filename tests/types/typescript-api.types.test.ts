@@ -1,11 +1,14 @@
 import type { Request as ExpressRequest } from 'express';
 import type { FastifyRequest } from 'fastify';
+import pino from 'pino';
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import winston from 'winston';
 import {
   MaskoraConfigurationError,
   MaskoraIntegrationError,
   MaskoraMaskingError,
   createMaskora,
+  isSafeCustomPattern,
   mask,
   maskText,
   type CustomMaskingStrategy,
@@ -22,7 +25,10 @@ import {
 } from '../../src/index';
 import {
   createMaskoraConsole,
+  createSafeConsole,
   type MaskoraConsoleOptions,
+  type SafeConsole,
+  type SafeConsoleOptions,
 } from '../../src/integrations/console/index';
 import {
   maskoraExpress,
@@ -41,19 +47,33 @@ import {
   MaskoraService,
   type MaskoraNestModuleOptions,
 } from '../../src/integrations/nestjs/index';
-import { createMaskoraPino, type MaskoraPinoOptions } from '../../src/integrations/pino/index';
+import {
+  createMaskoraPino,
+  createMaskoraPinoOptions,
+  type MaskoraPinoLoggerOptions,
+  type MaskoraPinoOptions,
+} from '../../src/integrations/pino/index';
 import {
   createMaskoraWinston,
+  createMaskoraWinstonFormat,
+  type MaskoraWinstonFormat,
   type MaskoraWinstonOptions,
 } from '../../src/integrations/winston/index';
 
 describe('TypeScript Public API & Compile-Time Contract Checks', () => {
   it('infers public functions, instance methods, configuration types, and integrations accurately', () => {
     const limits: ResourceLimits = { maxDepth: 32, maxNodes: 5_000 };
-    const detectors: DetectorSettings = { email: true, jwt: true };
+    const detectors: DetectorSettings = {
+      email: true,
+      jwt: true,
+      ip: true,
+      ipv4: true,
+      ipv6: false,
+    };
     const strategies: StrategySettings = {
       password: { replacement: '[HIDDEN]' },
       email: { visibleLocalCharacters: 2 },
+      ip: { replacement: '[IP]' },
     };
     const pattern: CustomPattern = { name: 'emp', pattern: /EMP-\d+/g, replacement: '[EMP]' };
     const customStrategy: CustomMaskingStrategy = (val) =>
@@ -65,9 +85,12 @@ describe('TypeScript Public API & Compile-Time Contract Checks', () => {
       detectors,
       strategies,
       customPatterns: [pattern],
+      rejectUnsafeCustomPatterns: true,
       customStrategies: { badge: customStrategy },
       failureMode: 'redact',
     };
+
+    expectTypeOf(isSafeCustomPattern).toEqualTypeOf<(pattern: RegExp) => boolean>();
 
     const instance = createMaskora(options);
     expectTypeOf(instance).toEqualTypeOf<MaskoraInstance>();
@@ -96,8 +119,29 @@ describe('TypeScript Public API & Compile-Time Contract Checks', () => {
     expectTypeOf<MaskoraNestModuleOptions['maskResponse']>().toEqualTypeOf<boolean | undefined>();
 
     expectTypeOf(createMaskoraPino).toBeFunction();
+    expectTypeOf(createMaskoraPinoOptions).toBeFunction();
     expectTypeOf(createMaskoraWinston).toBeFunction();
+    expectTypeOf(createMaskoraWinstonFormat).toBeFunction();
     expectTypeOf(createMaskoraConsole).toBeFunction();
+    expectTypeOf(createSafeConsole).toBeFunction();
+
+    const pinoOpts: MaskoraPinoLoggerOptions = createMaskoraPinoOptions({
+      sensitiveKeys: ['employeeId'],
+    });
+    const nativePinoLogger = pino(pinoOpts);
+    expectTypeOf(nativePinoLogger.info).toBeFunction();
+
+    const winstonFmt: MaskoraWinstonFormat = createMaskoraWinstonFormat({
+      sensitiveKeys: ['employeeId'],
+    });
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
+    const combinedFormat = winston.format.combine(winstonFmt, winston.format.json());
+    expectTypeOf(combinedFormat).toBeObject();
+
+    const safeConsole: SafeConsole = createSafeConsole({
+      replacement: '[MASKED]',
+    } satisfies SafeConsoleOptions);
+    expectTypeOf(safeConsole.log).toBeFunction();
     expectTypeOf(maskoraExpress()).toEqualTypeOf<ExpressMiddleware>();
     expectTypeOf(maskoraFastify).toEqualTypeOf<MaskoraFastifyPlugin>();
     expectTypeOf<ExpressRequest['maskora']>().toEqualTypeOf<MaskedHttpRequest | undefined>();
@@ -120,6 +164,11 @@ describe('TypeScript Public API & Compile-Time Contract Checks', () => {
       detectors: { email: 'true' },
     };
 
+    const _badRejectUnsafe: MaskoraOptions = {
+      // @ts-expect-error rejectUnsafeCustomPatterns expects boolean
+      rejectUnsafeCustomPatterns: 'true',
+    };
+
     const _badLimitType: MaskoraOptions = {
       // @ts-expect-error limits.maxDepth expects number
       limits: { maxDepth: '64' },
@@ -133,6 +182,7 @@ describe('TypeScript Public API & Compile-Time Contract Checks', () => {
 
     expect(_badFailureMode).toBeDefined();
     expect(_badDetectorValue).toBeDefined();
+    expect(_badRejectUnsafe).toBeDefined();
     expect(_badLimitType).toBeDefined();
     expect(_badPatternType).toBeDefined();
   });

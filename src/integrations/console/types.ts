@@ -1,3 +1,4 @@
+import { type MaskoraOptions } from '../../core/config';
 import { type MaskoraInstance } from '../../core/mask';
 
 export interface ConsoleDirOptions {
@@ -16,10 +17,13 @@ export interface ConsoleLike {
   readonly dir?: (item?: unknown, options?: ConsoleDirOptions) => void;
 }
 
-export interface MaskoraConsoleOptions {
+export type MaskoraConsoleOptions = MaskoraOptions & {
   readonly maskora?: MaskoraInstance;
   readonly target?: ConsoleLike;
-}
+};
+
+export type SafeConsoleOptions = MaskoraConsoleOptions;
+export type SafeConsole = MaskoraConsole;
 
 export interface MaskoraConsole {
   readonly log: (...data: unknown[]) => void;

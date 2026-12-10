@@ -3,6 +3,7 @@
  * Built-in pattern checks run in linear time without backtracking-prone regexes or unnecessary allocations.
  */
 
+import { isIpv4Value, isIpv6Value } from '../detectors/ip-detector';
 import { isFormattedCardLuhnValid } from '../utils/luhn';
 import {
   DEFAULT_DETECTOR_SETTINGS,
@@ -300,6 +301,111 @@ function getCompiledPatternRegex(compiled: CompiledCustomPattern): RegExp {
 }
 
 /**
+ * Checks in linear time whether a user-supplied `RegExp` avoids obvious catastrophic
+ * backtracking constructs such as nested unbounded quantifiers (`(a+)+`, `(.*a){2,}`)
+ * or consecutive unbounded dot wildcards (`.*.*`).
+ */
+export function isSafeCustomPattern(pattern: RegExp): boolean {
+  const source = pattern.source;
+  const len = source.length;
+  const groupHasInnerQuantifier: boolean[] = [];
+  let inCharClass = false;
+  let lastClosedGroupHadQuantifier: boolean | null = null;
+  let prevUnboundedWildcard = false;
+
+  for (let i = 0; i < len; i += 1) {
+    const ch = source[i];
+    if (ch === '\\') {
+      lastClosedGroupHadQuantifier = null;
+      prevUnboundedWildcard = false;
+      i += 1;
+      continue;
+    }
+
+    if (inCharClass) {
+      if (ch === ']') {
+        inCharClass = false;
+      }
+      continue;
+    }
+
+    if (ch === '[') {
+      inCharClass = true;
+      lastClosedGroupHadQuantifier = null;
+      prevUnboundedWildcard = false;
+      continue;
+    }
+
+    if (ch === '(') {
+      groupHasInnerQuantifier.push(false);
+      lastClosedGroupHadQuantifier = null;
+      prevUnboundedWildcard = false;
+      continue;
+    }
+
+    if (ch === ')') {
+      const hadInner = groupHasInnerQuantifier.pop() ?? false;
+      lastClosedGroupHadQuantifier = hadInner;
+      prevUnboundedWildcard = false;
+      continue;
+    }
+
+    let isVariableQuantifier = ch === '+' || ch === '*';
+    let quantifierEnd = i;
+
+    if (ch === '{') {
+      const closeBrace = source.indexOf('}', i + 1);
+      if (closeBrace !== -1) {
+        const body = source.slice(i + 1, closeBrace);
+        const commaIdx = body.indexOf(',');
+        if (commaIdx !== -1 && /^\d+,\d*$/.test(body)) {
+          const minPart = body.slice(0, commaIdx);
+          const maxPart = body.slice(commaIdx + 1);
+          if (maxPart.length === 0 || Number(maxPart) > Number(minPart)) {
+            isVariableQuantifier = true;
+            quantifierEnd = closeBrace;
+          }
+        }
+      }
+    }
+
+    if (isVariableQuantifier) {
+      if (lastClosedGroupHadQuantifier === true) {
+        return false;
+      }
+
+      if (i > 0 && source[i - 1] === '.') {
+        if (prevUnboundedWildcard) {
+          return false;
+        }
+        prevUnboundedWildcard = true;
+      } else {
+        prevUnboundedWildcard = false;
+      }
+
+      for (let g = 0; g < groupHasInnerQuantifier.length; g += 1) {
+        groupHasInnerQuantifier[g] = true;
+      }
+      lastClosedGroupHadQuantifier = null;
+      i = quantifierEnd;
+      continue;
+    }
+
+    if (ch === '?' || ch === '^' || ch === '$') {
+      lastClosedGroupHadQuantifier = null;
+      continue;
+    }
+
+    if (ch !== '.') {
+      prevUnboundedWildcard = false;
+    }
+    lastClosedGroupHadQuantifier = null;
+  }
+
+  return true;
+}
+
+/**
  * Applies a single compiled custom pattern safely without mutating caller `RegExp` state.
  * Uses a private instance-scoped `RegExp` clone with `lastIndex` reset in `finally`.
  */
@@ -396,6 +502,14 @@ export function detectSensitiveValue(
 
   if (detectors.phone && value.length >= 7 && isPhoneValue(value)) {
     return 'phone';
+  }
+
+  if (detectors.ipv6 && value.includes(':') && isIpv6Value(value)) {
+    return 'ip';
+  }
+
+  if (detectors.ipv4 && value.length >= 7 && value.includes('.') && isIpv4Value(value)) {
+    return 'ip';
   }
 
   return null;

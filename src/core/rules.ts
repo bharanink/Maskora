@@ -34,7 +34,8 @@ export type SensitiveCategory =
   | 'apiCredential'
   | 'creditCard'
   | 'paymentSecret'
-  | 'identity';
+  | 'identity'
+  | 'ip';
 
 export interface MaskRule {
   readonly id: string;
@@ -58,6 +59,7 @@ const EXACT_SENSITIVE_KEY_MAP: ReadonlyMap<string, SensitiveCategory> = new Map<
   ['password', 'password'],
   ['passwd', 'password'],
   ['pwd', 'password'],
+  ['passphrase', 'password'],
 
   // Email
   ['email', 'email'],
@@ -87,10 +89,17 @@ const EXACT_SENSITIVE_KEY_MAP: ReadonlyMap<string, SensitiveCategory> = new Map<
   ['secret', 'secret'],
   ['client_secret', 'secret'],
   ['app_secret', 'secret'],
+  ['private_key', 'secret'],
+  ['secret_key', 'secret'],
+  ['signing_key', 'secret'],
+  ['encryption_key', 'secret'],
+  ['master_key', 'secret'],
+  ['ssh_key', 'secret'],
 
   // API credentials & auth headers
   ['api_key', 'apiCredential'],
   ['api_secret', 'apiCredential'],
+  ['access_key', 'apiCredential'],
   ['authorization', 'apiCredential'],
   ['proxy_authorization', 'apiCredential'],
 
@@ -99,6 +108,8 @@ const EXACT_SENSITIVE_KEY_MAP: ReadonlyMap<string, SensitiveCategory> = new Map<
   ['credit_card', 'creditCard'],
   ['cvv', 'paymentSecret'],
   ['security_code', 'paymentSecret'],
+  ['pin_code', 'paymentSecret'],
+  ['pincode', 'paymentSecret'],
 
   // Identity and banking
   ['account_number', 'identity'],
@@ -118,6 +129,7 @@ const COMPOUND_SUFFIX_KEYS: ReadonlyMap<string, SensitiveCategory> = new Map<
   ['password', 'password'],
   ['passwd', 'password'],
   ['pwd', 'password'],
+  ['passphrase', 'password'],
   ['email', 'email'],
   ['email_address', 'email'],
   ['phone', 'phone'],
@@ -135,13 +147,22 @@ const COMPOUND_SUFFIX_KEYS: ReadonlyMap<string, SensitiveCategory> = new Map<
   ['secret', 'secret'],
   ['client_secret', 'secret'],
   ['app_secret', 'secret'],
+  ['private_key', 'secret'],
+  ['secret_key', 'secret'],
+  ['signing_key', 'secret'],
+  ['encryption_key', 'secret'],
+  ['master_key', 'secret'],
+  ['ssh_key', 'secret'],
   ['api_key', 'apiCredential'],
   ['api_secret', 'apiCredential'],
+  ['access_key', 'apiCredential'],
   ['authorization', 'apiCredential'],
   ['card_number', 'creditCard'],
   ['credit_card', 'creditCard'],
   ['cvv', 'paymentSecret'],
   ['security_code', 'paymentSecret'],
+  ['pin_code', 'paymentSecret'],
+  ['pincode', 'paymentSecret'],
   ['account_number', 'identity'],
   ['iban', 'identity'],
   ['passport_number', 'identity'],
@@ -366,6 +387,11 @@ const BUILTIN_ONLY_RULE_RESOLUTIONS: Readonly<Record<SensitiveCategory, KeyRuleR
     customStrategy: null,
     isCustomSensitiveKey: false,
     builtInCategory: 'identity',
+  }),
+  ip: Object.freeze({
+    customStrategy: null,
+    isCustomSensitiveKey: false,
+    builtInCategory: 'ip',
   }),
 };
 
@@ -600,6 +626,9 @@ export function applyCategoryMask(
           maskingCharacter,
           replacement: fallback,
         });
+        break;
+      case 'ip':
+        masked = maskGeneric(value, strategies.ip.replacement);
         break;
       case 'secret':
       case 'apiCredential':

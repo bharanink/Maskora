@@ -14,6 +14,8 @@ import {
   type ConsoleLike,
   type MaskoraConsole,
   type MaskoraConsoleOptions,
+  type SafeConsole,
+  type SafeConsoleOptions,
 } from './types';
 
 export type {
@@ -21,6 +23,8 @@ export type {
   ConsoleLike,
   MaskoraConsole,
   MaskoraConsoleOptions,
+  SafeConsole,
+  SafeConsoleOptions,
 } from './types';
 
 const REQUIRED_CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const;
@@ -55,7 +59,7 @@ function assertValidConsoleTarget(target: unknown): asserts target is ConsoleLik
  * ```
  */
 export function createMaskoraConsole(options: MaskoraConsoleOptions = {}): MaskoraConsole {
-  const maskora = resolveIntegrationMaskora(options);
+  const maskora = resolveIntegrationMaskora(options, ['target']);
   const target: unknown = options.target ?? globalThis.console;
   assertValidConsoleTarget(target);
 
@@ -85,3 +89,10 @@ export function createMaskoraConsole(options: MaskoraConsoleOptions = {}): Masko
     },
   });
 }
+
+/**
+ * Alias of `createMaskoraConsole` providing an opt-in safe console wrapper
+ * without modifying or monkey-patching `globalThis.console`.
+ */
+export const createSafeConsole: (options?: SafeConsoleOptions) => SafeConsole =
+  createMaskoraConsole;

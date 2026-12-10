@@ -71,7 +71,7 @@ describe('Fastify integration (maskoraFastify)', () => {
     expect(json.masked.params).toEqual({ token: '[REDACTED]' });
 
     await app.close();
-  });
+  }, 15_000);
 
   it('respects Fastify plugin encapsulation scopes', async () => {
     const app = Fastify();

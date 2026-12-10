@@ -13,17 +13,17 @@ Maskora detects sensitive data using two complementary mechanisms: **key-based r
 
 Maskora normalizes keys across `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, and uppercase (for example `accessToken`, `AccessToken`, `access_token`, `access-token`, and `ACCESS_TOKEN` all normalize to `access_token`) and maps them to built-in categories:
 
-| Category        | Built-in Exact / Compound Keys Covered                                                                            |
-| --------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `password`      | `password`, `passwd`, `pwd` (and compounds such as `userPassword`, `db_password`)                                 |
-| `email`         | `email`, `emailAddress`, `userEmail` (and compounds such as `billing_email`)                                      |
-| `phone`         | `phone`, `mobile`, `telephone`, `phoneNumber`, `mobileNumber`, `telephoneNumber`                                  |
-| `token`         | `token`, `accessToken`, `refreshToken`, `authToken`, `csrfToken`, `xsrfToken`, `sessionId`, `cookie`, `setCookie` |
-| `secret`        | `secret`, `clientSecret`, `appSecret`                                                                             |
-| `apiCredential` | `apiKey`, `apiSecret`, `authorization`, `proxyAuthorization` (`X-API-Key`, `Authorization`, etc.)                 |
-| `creditCard`    | `cardNumber`, `creditCard`                                                                                        |
-| `paymentSecret` | `cvv`, `securityCode`                                                                                             |
-| `identity`      | `accountNumber`, `iban`, `passportNumber`, `nationalId`                                                           |
+| Category        | Built-in Exact / Compound Keys Covered                                                                                 |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `password`      | `password`, `passwd`, `pwd`, `passphrase` (and compounds such as `userPassword`, `db_password`)                        |
+| `email`         | `email`, `emailAddress`, `userEmail` (and compounds such as `billing_email`)                                           |
+| `phone`         | `phone`, `mobile`, `telephone`, `phoneNumber`, `mobileNumber`, `telephoneNumber`                                       |
+| `token`         | `token`, `accessToken`, `refreshToken`, `authToken`, `csrfToken`, `xsrfToken`, `sessionId`, `cookie`, `setCookie`      |
+| `secret`        | `secret`, `clientSecret`, `appSecret`, `privateKey`, `secretKey`, `signingKey`, `encryptionKey`, `masterKey`, `sshKey` |
+| `apiCredential` | `apiKey`, `apiSecret`, `accessKey`, `authorization`, `proxyAuthorization` (`X-API-Key`, `Authorization`, etc.)         |
+| `creditCard`    | `cardNumber`, `creditCard`                                                                                             |
+| `paymentSecret` | `cvv`, `securityCode`, `pinCode`, `pincode`                                                                            |
+| `identity`      | `accountNumber`, `iban`, `passportNumber`, `nationalId`                                                                |
 
 ### False-Positive Key Guards
 
@@ -70,8 +70,13 @@ Even when a property key is neutral (such as `note`, `payload`, `message`, or ar
 
 ### API Keys, Bearer Tokens & PEM Private Keys (`detectors.apiKey`)
 
-- Detects recognizable secret prefixes (`sk_live_...`, `sk_test_...`, `sk_proj_...`, `sk_example_...`, `sk-...`, `rk_live_...`, `rk_test_...`, `whsec_...`, `ghp_`/`gho_`/`ghu_`/`ghs_`/`ghr_...`, `github_pat_...`, `AKIA...`, `ASIA...`, `xox[baprs]-...`, `AIza...`), `Bearer <token>` values, and PEM private-key blocks (`-----BEGIN ... PRIVATE KEY----- ... -----END ... PRIVATE KEY-----`).
+- Detects recognizable secret prefixes (`sk_live_...`, `sk_test_...`, `sk_proj_...`, `sk_example_...`, `sk-...`, `rk_live_...`, `rk_test_...`, `whsec_...`, `ghp_`/`gho_`/`ghu_`/`ghs_`/`ghr_...`, `github_pat_...`, `npm_...`, `AKIA...`, `ASIA...`, `xox[baprs]-...`, `AIza...`), `Bearer <token>` values, and single-line or multi-line PEM private-key blocks (`-----BEGIN ... PRIVATE KEY----- ... -----END ... PRIVATE KEY-----`).
 - Public keys (`-----BEGIN PUBLIC KEY-----`) and certificates (`-----BEGIN CERTIFICATE-----`) are intentionally preserved.
+
+### Configurable IPv4 & IPv6 Addresses (`detectors.ip`, `detectors.ipv4`, `detectors.ipv6`)
+
+- **Opt-in by default (`false`):** Server hostnames, loopback addresses (`127.0.0.1`, `::1`), and log endpoints remain readable unless enabled via `detectors: { ip: true }` or individually via `ipv4` / `ipv6`.
+- **False-positive guards:** Validates strict `0-255` octets without leading zeros (`01`), ignores version tags (`v1.2.3.4`) and multi-dot decimals (`1.2.3.4.5`), and validates strict RFC-4291 IPv6 group counts so timestamps (`12:30:00`) and 6-group MAC addresses (`aa:bb:cc:dd:ee:ff`) stay untouched.
 
 ### Database Connection Strings (`detectors.connectionString`)
 

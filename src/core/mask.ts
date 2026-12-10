@@ -74,6 +74,7 @@ function buildPublicConfiguration(resolved: ResolvedMaskoraOptions): MaskoraPubl
     customSensitiveKeyCount: resolved.sensitiveKeys.size,
     customPatternCount: resolved.customPatterns.length,
     customStrategyCount: resolved.customStrategies.size,
+    rejectUnsafeCustomPatterns: resolved.rejectUnsafeCustomPatterns,
   });
 }
 

@@ -5,8 +5,6 @@
  * avoids closure/tuple allocations on hot paths, and reports errors safely without leaking raw secrets.
  */
 
-import { isApiKeyValue, maskPrivateKeyBlocks } from '../detectors/api-key-detector';
-import { maskConnectionString } from '../detectors/connection-string-detector';
 import {
   readSafeErrorMessage,
   readSafeErrorName,
@@ -15,9 +13,8 @@ import {
   sanitizeErrorStack,
 } from '../detectors/error-detector';
 import { detectHeaderCategory, isHeadersInstance } from '../detectors/header-detector';
-import { maskJsonString } from '../detectors/json-string-detector';
 import { maskTextWithOptions } from '../detectors/text-detector';
-import { isUrlCandidate, maskUrlString } from '../detectors/url-detector';
+import { maskUrlString } from '../detectors/url-detector';
 import { maskGeneric } from '../strategies/index';
 import {
   MaskoraError,
@@ -26,7 +23,6 @@ import {
   setSafePlainProperty,
 } from '../utils/safe-object';
 import { type ResolvedMaskoraOptions } from './config';
-import { applyCustomPatterns, detectSensitiveValue } from './detector';
 import {
   EMPTY_KEY_RULES,
   applyCategoryMask,
@@ -128,57 +124,7 @@ function parseNonNegativeArrayIndex(key: string): number {
 }
 
 function maskUnmatchedString(value: string, options: ResolvedMaskoraOptions): string {
-  if (value.length === 0) {
-    return '';
-  }
-
-  if (value.length > options.limits.maxStringLength) {
-    return options.strategies.generic.replacement;
-  }
-
-  // Serialized JSON check (runs before free-text scanning when enabled)
-  if (options.detectors.jsonString) {
-    const maskedJson = maskJsonString(value, options, traverseAndMask);
-    if (maskedJson !== null) {
-      return maskedJson;
-    }
-  }
-
-  const afterCustomPatterns =
-    options.detectors.customPatterns && options.customPatterns.length > 0
-      ? applyCustomPatterns(value, options.customPatterns)
-      : value;
-
-  // Built-in standalone value-based detectors
-  const detectedCategory = detectSensitiveValue(afterCustomPatterns, options.detectors);
-  if (detectedCategory !== null) {
-    return String(applyCategoryMask(detectedCategory, afterCustomPatterns, options));
-  }
-
-  if (options.detectors.apiKey && isApiKeyValue(afterCustomPatterns)) {
-    return options.strategies.token.replacement;
-  }
-
-  if (options.detectors.connectionString) {
-    const maskedDb = maskConnectionString(afterCustomPatterns, options);
-    if (maskedDb !== afterCustomPatterns) {
-      return maskedDb;
-    }
-  }
-
-  if (options.detectors.url && isUrlCandidate(afterCustomPatterns)) {
-    return maskUrlString(afterCustomPatterns, options);
-  }
-
-  if (options.detectors.text) {
-    return maskTextWithOptions(afterCustomPatterns, options, undefined, true);
-  }
-
-  if (options.detectors.apiKey) {
-    return maskPrivateKeyBlocks(afterCustomPatterns, options.strategies.generic.replacement);
-  }
-
-  return afterCustomPatterns;
+  return maskTextWithOptions(value, options, traverseAndMask);
 }
 
 function maskLeafValue(
@@ -449,12 +395,16 @@ export function traverseAndMask(input: unknown, options: ResolvedMaskoraOptions)
           if (masked !== undefined) {
             assignToTarget(target, masked, setRootResult);
           } else {
-            const maskedUrl = maskUrlString(value.href, options);
-            const clonedUrl = new URL(maskedUrl);
-            if (value.password.length > 0) {
-              clonedUrl.password = options.strategies.password.replacement;
+            const maskedHref = maskUrlString(value.href, options);
+            try {
+              const clonedUrl = new URL(maskedHref);
+              if (value.password.length > 0) {
+                clonedUrl.password = options.strategies.password.replacement;
+              }
+              assignToTarget(target, clonedUrl, setRootResult);
+            } catch {
+              assignToTarget(target, maskedHref, setRootResult);
             }
-            assignToTarget(target, clonedUrl, setRootResult);
           }
           continue;
         }

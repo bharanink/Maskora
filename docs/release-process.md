@@ -78,39 +78,39 @@ npm pack --dry-run
 ```
 
 3. Verify the generated `.tgz` tarball works cleanly in an external temp directory without optional peer dependencies.
-4. Create an annotated Git tag matching `package.json` (`git tag -a v0.1.0 -m "Release v0.1.0"`) and publish the GitHub Release, then approve the **`npm-release`** workflow job.
+4. Create an annotated Git tag matching `package.json` (`git tag -a v0.1.2 -m "Release v0.1.2"`) and publish the GitHub Release, then approve the **`npm-release`** workflow job.
 
 ---
 
-## 4. Prepared GitHub Release Draft (`v0.1.0`)
+## 4. Prepared GitHub Release Draft (`v0.1.2`)
 
-Use the following factual release notes when creating the GitHub Release for `v0.1.0`:
+Use the following factual release notes when creating the GitHub Release for `v0.1.2`:
 
-> **Title:** `Maskora v0.1.0`
-> **Tag:** `v0.1.0`
+> **Title:** `Maskora v0.1.2`
+> **Tag:** `v0.1.2`
 >
 > ### Summary
 >
-> Initial public release of **Maskora** (`maskora`), a zero-dependency Node.js and TypeScript sensitive-data masking and redaction library.
+> Release `v0.1.2` of **Maskora** (`maskora`), upgrading core sensitive-data detection, native Pino and Winston logger integrations, cross-subpath error reliability, and release validation checks with zero runtime dependencies.
 >
-> ### Included Features
+> ### What's New in `v0.1.2`
 >
-> - **Core Engine:** Immutable `mask()`, `maskText()`, and `createMaskora()` supporting objects, nested arrays, `Map`, `Set`, `URL`, `Headers`, typed buffers, and `Error` instances.
-> - **Key & Format Detection:** Normalized field/header/query matching across casing styles plus structural JWT-like tokens (format check only), Luhn-validated credit cards, emails, formatted/contextual phones, recognizable API keys, PEM private keys, database connection strings, URLs, and serialized JSON strings.
-> - **Configuration & Strategies:** Built-in strategy formatters (`password`, `email`, `phone`, `token`, `creditCard`, `generic`), `sensitiveKeys`, validated `customStrategies`, `customPatterns`, `limits`, `failureMode` (`'throw' | 'redact'`), `isSensitiveKey()`, `getConfiguration()`, and `diagnostics()`.
-> - **Optional Integrations:** `maskora/pino`, `maskora/winston`, `maskora/console`, `maskora/express`, `maskora/fastify`, and `maskora/nestjs` (`0` mandatory runtime dependencies).
-> - **Security Hardening:** Iterative stack traversal, circular reference emission (`"[Circular]"`), getter skipping (except verified native `Error.stack`), `__proto__` prototype-pollution protection, resource limits, and fail-closed `MaskoraError` classes.
+> - **Core Engine Upgrades:** Configurable `ip` / `ipv4` / `ipv6` detectors, `customFields` option alias alongside `sensitiveKeys`, unified rule precedence, typed `Buffer` safety, and cross-subpath `instanceof MaskoraError` support.
+> - **Native Logger Integrations:**
+>   - `maskora/pino`: `createMaskoraPinoOptions(options?, basePinoOptions?)` (`hooks.logMethod`, `formatters.bindings`, `onChild` child-binding sanitization) + inline `MaskoraOptions`.
+>   - `maskora/winston`: `createMaskoraWinstonFormat(options?)` for `winston.format.combine(...)` preserving levels, symbols, timestamps, and error stacks fail-closed.
+>   - `maskora/console`: `createSafeConsole` alias alongside `createMaskoraConsole` without modifying `globalThis.console`.
+> - **Bug Fixes & Security:** Eliminated unused `node:module` import warnings across bundles, fixed `replaceRequest` resolution with inline options, added missing optional-peer install hints, and expanded test coverage and release CI checks.
 >
-> ### Installation
+> ### Compatibility & Upgrade Notes
 >
-> ```bash
-> npm install maskora
-> ```
+> - Backward-compatible patch upgrade from `v0.1.0` / `v0.1.1` on **Node.js `>= 18.0.0`**.
+> - `npm install maskora@0.1.2` (install optional peers `pino >=8.0.0` / `winston >=3.0.0` only if used).
 >
 > ### Security Limitations
 >
-> - Automated detection is best-effort and does not detect every arbitrary custom secret without `sensitiveKeys` or `customPatterns`.
-> - Integrations are opt-in: wrapped loggers and `req.maskora` do not protect unwrapped `console.log` calls or raw `req.body` accesses (unless `replaceRequest: true` is configured).
+> - Automated detection is best-effort and cannot guarantee recognition of every custom secret format without `sensitiveKeys` / `customFields` or `customPatterns`.
+> - Logger and framework integrations remain strictly opt-in; bare `console.log()` calls or unwrapped logger instances bypass Maskora.
 
 ---
 
@@ -118,7 +118,7 @@ Use the following factual release notes when creating the GitHub Release for `v0
 
 Immediately after npm confirms publication:
 
-1. Verify registry metadata: `npm view maskora` and `npm view maskora@0.1.0`
-2. Install `maskora@0.1.0` from npm into a fresh temporary directory outside the repository and run CommonJS, ESM, and strict TypeScript import tests.
+1. Verify registry metadata: `npm view maskora` and `npm view maskora@0.1.2`
+2. Install `maskora@0.1.2` from npm into a fresh temporary directory outside the repository and run CommonJS, ESM, and strict TypeScript import tests.
 3. Confirm the package page on `https://www.npmjs.com/package/maskora` renders `README.md`, license (`MIT`), repository URL, and provenance badge cleanly.
-4. Confirm Git tag, GitHub Release version, and npm version all match `0.1.0`.
+4. Confirm Git tag, GitHub Release version, and npm version all match `0.1.2`.

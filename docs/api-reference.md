@@ -77,6 +77,7 @@ const safe = maskText(
     - `detectors?: DetectorSettings`
     - `strategies?: StrategySettings`
     - `customPatterns?: readonly CustomPattern[]`
+    - `rejectUnsafeCustomPatterns?: boolean` (default `false`)
     - `customStrategies?: Readonly<Record<string, CustomMaskingStrategy>>`
 - **Return Value:** Frozen `MaskoraInstance`. Caller-supplied `options` object is never mutated or frozen.
 - **Example:**
@@ -133,7 +134,7 @@ maskora.isSensitiveKey('hasPassword'); // false (boolean flag guard)
 
 - **Signature:** `getConfiguration(): MaskoraPublicConfiguration`
 - **Purpose:** Returns a deeply frozen, safe summary of the instance's active settings:
-  `{ replacement, maskingCharacter, failureMode, hasErrorHandler, limits, detectors, strategies, customSensitiveKeyCount, customPatternCount, customStrategyCount }`.
+  `{ replacement, maskingCharacter, failureMode, hasErrorHandler, limits, detectors, strategies, customSensitiveKeyCount, customPatternCount, customStrategyCount, rejectUnsafeCustomPatterns }`.
 - **Security Considerations:** Deliberately omits raw `sensitiveKeys` strings, `customPatterns` regex bodies, and function references (`onError`, `customStrategies`) so inspecting config in telemetry never exposes sensitive rule internals.
 
 ### `instance.diagnostics()`
@@ -146,7 +147,7 @@ maskora.isSensitiveKey('hasPassword'); // false (boolean flag guard)
 ```typescript
 const info = maskora.diagnostics();
 // {
-//   version: '0.1.0',
+//   version: '0.1.2',
 //   activeDetectors: ['apiKey', 'connectionString', 'creditCard', ...],
 //   customSensitiveKeyCount: 1,
 //   customPatternCount: 0,
@@ -173,7 +174,7 @@ const info = maskora.diagnostics();
 | `DEFAULT_CONFIG`            | `{ replacement: '[REDACTED]', maxDepth: 64 }`                                      | Frozen Phase 1/2 config defaults                              |
 | `DEFAULT_LIMITS`            | `{ maxDepth: 64, maxNodes: 10000, maxStringLength: 100000, maxArrayLength: 5000 }` | Frozen default `ResolvedResourceLimits`                       |
 | `DEFAULT_DETECTOR_SETTINGS` | All 10 detectors `true`                                                            | Frozen default `ResolvedDetectorSettings`                     |
-| `PACKAGE_METADATA`          | `{ name: 'maskora', version: '0.1.0', description: ... }`                          | Frozen package identity constant                              |
+| `PACKAGE_METADATA`          | `{ name: 'maskora', version: '0.1.2', description: ... }`                          | Frozen package identity constant                              |
 | `resolveConfig(config?)`    | `(config?: MaskoraConfig) => ResolvedMaskoraConfig`                                | Normalizes basic Phase 1/2 `{ replacement, maxDepth }` config |
 | `createMaskContext(opt?)`   | `(options?: MaskOptions) => MaskContext`                                           | Creates frozen `{ config }` context wrapping `resolveConfig`  |
 
@@ -200,9 +201,9 @@ All Maskora runtime errors extend `MaskoraError` (`instanceof Error && instanceo
 
 ## 6. Integration Entry Points
 
-- `maskora/pino` — `createMaskoraPino(logger, options?)` ([Guide](./integrations/pino.md))
-- `maskora/winston` — `createMaskoraWinston(logger, options?)` ([Guide](./integrations/winston.md))
-- `maskora/console` — `createMaskoraConsole(options?)` ([Guide](./integrations/console.md))
+- `maskora/pino` — `createMaskoraPinoOptions(options?, basePinoOptions?)`, `createMaskoraPino(logger, options?)` ([Guide](./integrations/pino.md))
+- `maskora/winston` — `createMaskoraWinstonFormat(options?)`, `createMaskoraWinston(logger, options?)` ([Guide](./integrations/winston.md))
+- `maskora/console` — `createSafeConsole(options?)`, `createMaskoraConsole(options?)` ([Guide](./integrations/console.md))
 - `maskora/express` — `maskoraExpress(options?)` ([Guide](./integrations/express.md))
 - `maskora/fastify` — `maskoraFastify` plugin ([Guide](./integrations/fastify.md))
 - `maskora/nestjs` — `MaskoraModule`, `MaskoraInterceptor`, `MaskoraService`, `MASKORA_INSTANCE`, `MASKORA_OPTIONS` ([Guide](./integrations/nestjs.md))

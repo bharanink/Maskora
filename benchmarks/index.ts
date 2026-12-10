@@ -18,6 +18,7 @@ import {
   type BenchmarkResult,
 } from './harness';
 import { frameworkBenchmarks } from './integrations/framework.bench';
+import { pinoOptionsBenchmarks } from './integrations/logger-options.bench';
 import { pinoBenchmarks } from './integrations/pino.bench';
 import { winstonBenchmarks } from './integrations/winston.bench';
 import { normalizeKeyBenchmarks } from './utils/normalize-key.bench';
@@ -34,6 +35,7 @@ const ALL_BENCHMARKS: readonly BenchmarkCase[] = [
   ...jwtDetectionBenchmarks,
   ...creditCardDetectionBenchmarks,
   ...pinoBenchmarks,
+  ...pinoOptionsBenchmarks,
   ...winstonBenchmarks,
   ...frameworkBenchmarks,
 ];
@@ -106,6 +108,12 @@ function main(): void {
     console.log(
       `${padRight(r.name, 52)} | ${padLeft(formatOpsPerSec(r.opsPerSec), 10)} | ${padLeft(formatDurationNs(r.avgNs), 11)} | ${padLeft(formatDurationNs(r.medianNs), 11)} | ${padLeft(formatDurationNs(r.p95Ns), 11)} | ${padLeft(heapStr, 10)}`,
     );
+  }
+
+  console.log('');
+  console.log('=== Input Descriptions ===');
+  for (const r of results) {
+    console.log(`- ${r.name}: ${r.datasetDescription}`);
   }
 }
 

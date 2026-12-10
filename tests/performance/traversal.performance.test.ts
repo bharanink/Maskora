@@ -49,4 +49,33 @@ describe('Performance regression: Object traversal', () => {
     expect(maskedCyclic.self).toBe('[Circular]');
     expect(cyclic.accessToken).toBe('tok_cyclic_123');
   });
+
+  it('processes wide objects containing many non-sensitive keys and IPv4/IPv6 text in bounded linear time', () => {
+    const wideRecord: Record<string, unknown> = {};
+    for (let i = 0; i < 400; i += 1) {
+      wideRecord[`metricKey_${String(i)}`] = i % 2 === 0 ? `value_${String(i)}` : i;
+    }
+
+    const startWide = performance.now();
+    const maskedWide = mask(wideRecord);
+    const wideElapsedMs = performance.now() - startWide;
+
+    expect(maskedWide).toEqual(wideRecord);
+    expect(maskedWide).not.toBe(wideRecord);
+    expect(wideElapsedMs).toBeLessThan(250);
+
+    const ipMaskora = createMaskora({ detectors: { ip: true } });
+    const ipLog = Array.from(
+      { length: 200 },
+      (_, i) => `req ${String(i)} from 192.168.1.${String(i % 250)} and 2001:db8::${String(i)}`,
+    ).join(' | ');
+
+    const startIp = performance.now();
+    const maskedIpLog = ipMaskora.maskText(ipLog);
+    const ipElapsedMs = performance.now() - startIp;
+
+    expect(maskedIpLog).not.toContain('192.168.1.1');
+    expect(maskedIpLog).not.toContain('2001:db8::1');
+    expect(ipElapsedMs).toBeLessThan(500);
+  });
 });
