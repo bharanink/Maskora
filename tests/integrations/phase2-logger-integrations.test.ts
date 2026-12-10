@@ -12,24 +12,25 @@ import { createMaskoraConsole, createSafeConsole } from '../../src/integrations/
 import { createMaskoraPinoOptions } from '../../src/integrations/pino/index';
 import { createMaskoraWinstonFormat } from '../../src/integrations/winston/index';
 
-interface FakeSecrets {
-  readonly email: string;
-  readonly password: string;
-  readonly apiKey: string;
-  readonly jwt: string;
-  readonly mongoUri: string;
-  readonly postgresUri: string;
-  readonly employeeId: string;
+interface SyntheticSampleValues {
+  readonly contactEmail: string;
+  readonly sampleInputOne: string;
+  readonly sampleInputTwo: string;
+  readonly sampleJwt: string;
+  readonly sampleMongoUrl: string;
+  readonly samplePgUrl: string;
+  readonly sampleStaffId: string;
 }
 
-const TEST_SECRETS: FakeSecrets = {
-  email: 'phase2.user@example.com',
-  password: 'P2_SampleOnly_Password_987!',
-  apiKey: 'sk_test_example_phase2_key_001122',
-  jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnX2V4YW1wbGVfZmFrZQ',
-  mongoUri: 'mongodb://appuser:demo_db_pass@db.example.com:27017/app',
-  postgresUri: 'postgresql://pguser:pg_demo_pass@pg.example.com:5432/prod',
-  employeeId: 'EMP-44219',
+const SYNTHETIC_SAMPLES: SyntheticSampleValues = {
+  contactEmail: 'phase2.user@example.com',
+  sampleInputOne: 'P2_SampleOnly_Value_987!',
+  sampleInputTwo: 'sk_test_example_phase2_key_001122',
+  sampleJwt:
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnX2V4YW1wbGVfZmFrZQ',
+  sampleMongoUrl: 'mongodb://appuser:demo_db_pass@db.example.com:27017/app',
+  samplePgUrl: 'postgresql://pguser:pg_demo_pass@pg.example.com:5432/prod',
+  sampleStaffId: 'EMP-44219',
 };
 
 function createJsonLineSink(): { lines: string[]; stream: Writable } {
@@ -63,10 +64,10 @@ function createWinstonObjectSink(): { lines: string[]; stream: Writable } {
 }
 
 function assertNoRawSecrets(serialized: string): void {
-  expect(serialized).not.toContain(TEST_SECRETS.email);
-  expect(serialized).not.toContain(TEST_SECRETS.password);
-  expect(serialized).not.toContain(TEST_SECRETS.apiKey);
-  expect(serialized).not.toContain(TEST_SECRETS.jwt);
+  expect(serialized).not.toContain(SYNTHETIC_SAMPLES.contactEmail);
+  expect(serialized).not.toContain(SYNTHETIC_SAMPLES.sampleInputOne);
+  expect(serialized).not.toContain(SYNTHETIC_SAMPLES.sampleInputTwo);
+  expect(serialized).not.toContain(SYNTHETIC_SAMPLES.sampleJwt);
   expect(serialized).not.toContain('demo_db_pass');
   expect(serialized).not.toContain('pg_demo_pass');
 }
@@ -86,39 +87,39 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
     );
 
     const callerPayload = {
-      email: TEST_SECRETS.email,
-      password: TEST_SECRETS.password,
-      employeeId: TEST_SECRETS.employeeId,
+      email: SYNTHETIC_SAMPLES.contactEmail,
+      password: SYNTHETIC_SAMPLES.sampleInputOne,
+      employeeId: SYNTHETIC_SAMPLES.sampleStaffId,
       requestId: 'req-p2-001',
       nested: {
-        token: TEST_SECRETS.jwt,
+        token: SYNTHETIC_SAMPLES.sampleJwt,
         database: {
-          mongo: TEST_SECRETS.mongoUri,
-          pg: TEST_SECRETS.postgresUri,
+          mongo: SYNTHETIC_SAMPLES.sampleMongoUrl,
+          pg: SYNTHETIC_SAMPLES.samplePgUrl,
         },
       },
       items: [
-        { apiKey: TEST_SECRETS.apiKey, active: true },
-        { note: `Contact ${TEST_SECRETS.email}`, count: 3 },
+        { apiKey: SYNTHETIC_SAMPLES.sampleInputTwo, active: true },
+        { note: `Contact ${SYNTHETIC_SAMPLES.contactEmail}`, count: 3 },
       ],
     };
     const snapshotBefore = JSON.stringify(callerPayload);
 
     logger.trace('Trace normal message with requestId=%s', 'req-trace');
-    logger.debug({ debugNote: `Bearer ${TEST_SECRETS.jwt}` }, 'Debug event');
+    logger.debug({ debugNote: `Bearer ${SYNTHETIC_SAMPLES.sampleJwt}` }, 'Debug event');
     logger.info(callerPayload, 'User login');
-    logger.warn('Fallback check for %s', TEST_SECRETS.email);
+    logger.warn('Fallback check for %s', SYNTHETIC_SAMPLES.contactEmail);
 
-    const err = Object.assign(new Error(`Failure for ${TEST_SECRETS.email}`), {
+    const err = Object.assign(new Error(`Failure for ${SYNTHETIC_SAMPLES.contactEmail}`), {
       code: 'E_AUTH',
-      apiKey: TEST_SECRETS.apiKey,
-      cause: new Error(`Upstream password=${TEST_SECRETS.password}`),
+      apiKey: SYNTHETIC_SAMPLES.sampleInputTwo,
+      cause: new Error(`Upstream password=${SYNTHETIC_SAMPLES.sampleInputOne}`),
     });
-    logger.error({ err, password: TEST_SECRETS.password }, 'Request failed');
-    logger.error(new Error(`Direct error token=${TEST_SECRETS.jwt}`), 'Direct failure');
+    logger.error({ err, password: SYNTHETIC_SAMPLES.sampleInputOne }, 'Request failed');
+    logger.error(new Error(`Direct error token=${SYNTHETIC_SAMPLES.sampleJwt}`), 'Direct failure');
 
-    const child = logger.child({ apiKey: TEST_SECRETS.apiKey, service: 'billing' });
-    child.fatal({ email: TEST_SECRETS.email }, 'Fatal child event');
+    const child = logger.child({ apiKey: SYNTHETIC_SAMPLES.sampleInputTwo, service: 'billing' });
+    child.fatal({ email: SYNTHETIC_SAMPLES.contactEmail }, 'Fatal child event');
 
     // Original caller payload must never be mutated
     expect(JSON.stringify(callerPayload)).toBe(snapshotBefore);
@@ -126,7 +127,7 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
 
     const allOutput = lines.join('\n');
     assertNoRawSecrets(allOutput);
-    expect(allOutput).not.toContain(TEST_SECRETS.employeeId);
+    expect(allOutput).not.toContain(SYNTHETIC_SAMPLES.sampleStaffId);
 
     const parsedInfo = JSON.parse(lines[2] ?? '{}') as Record<string, unknown>;
     expect(parsedInfo.level).toBe(30);
@@ -146,15 +147,15 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
     expect(parsedErr.err.code).toBe('E_AUTH');
     expect(parsedErr.err.apiKey).toBe('[REDACTED]');
     expect(parsedErr.err.message).toContain('ph***@example.com');
-    expect(parsedErr.err.message).not.toContain(TEST_SECRETS.password);
-    expect(parsedErr.err.stack).not.toContain(TEST_SECRETS.password);
+    expect(parsedErr.err.message).not.toContain(SYNTHETIC_SAMPLES.sampleInputOne);
+    expect(parsedErr.err.stack).not.toContain(SYNTHETIC_SAMPLES.sampleInputOne);
 
     const parsedDirectErr = JSON.parse(lines[5] ?? '{}') as {
       level: number;
       err: { message: string };
     };
     expect(parsedDirectErr.level).toBe(50);
-    expect(parsedDirectErr.err.message).not.toContain(TEST_SECRETS.jwt);
+    expect(parsedDirectErr.err.message).not.toContain(SYNTHETIC_SAMPLES.sampleJwt);
 
     const parsedChild = JSON.parse(lines[6] ?? '{}') as {
       level: number;
@@ -192,7 +193,7 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
 
     const logger = pino(pinoOptions, stream);
     const child = logger.child({ secretKey: 'shh_value' });
-    child.info({ customToken: TEST_SECRETS.jwt }, 'Composed hooks test');
+    child.info({ customToken: SYNTHETIC_SAMPLES.sampleJwt }, 'Composed hooks test');
 
     expect(hookCalls).toEqual(['called']);
     const parsed = JSON.parse(lines[0] ?? '{}') as Record<string, unknown>;
@@ -226,7 +227,7 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
         failureMode: 'throw',
         customStrategies: {
           password: () => {
-            throw new Error(`strategy boom: ${TEST_SECRETS.password}`);
+            throw new Error(`strategy boom: ${SYNTHETIC_SAMPLES.sampleInputOne}`);
           },
         },
       }),
@@ -235,13 +236,13 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
 
     let thrown: unknown;
     try {
-      logger.info({ password: TEST_SECRETS.password }, 'Should fail closed');
+      logger.info({ password: SYNTHETIC_SAMPLES.sampleInputOne }, 'Should fail closed');
     } catch (err) {
       thrown = err;
     }
 
     expect(thrown).toBeInstanceOf(MaskoraMaskingError);
-    expect((thrown as Error).message).not.toContain(TEST_SECRETS.password);
+    expect((thrown as Error).message).not.toContain(SYNTHETIC_SAMPLES.sampleInputOne);
     expect(lines).toHaveLength(0);
   });
 });
@@ -267,32 +268,37 @@ describe('Phase 2: Winston format integration (createMaskoraWinstonFormat)', () 
     logger.pipe(stream);
 
     const meta = {
-      employeeId: TEST_SECRETS.employeeId,
-      email: TEST_SECRETS.email,
-      password: TEST_SECRETS.password,
+      employeeId: SYNTHETIC_SAMPLES.sampleStaffId,
+      email: SYNTHETIC_SAMPLES.contactEmail,
+      password: SYNTHETIC_SAMPLES.sampleInputOne,
       requestId: 'req-w2-001',
       nested: {
-        connection: TEST_SECRETS.postgresUri,
-        keys: [TEST_SECRETS.apiKey, 'public-tag'],
+        connection: SYNTHETIC_SAMPLES.samplePgUrl,
+        keys: [SYNTHETIC_SAMPLES.sampleInputTwo, 'public-tag'],
       },
     };
     const metaSnapshot = JSON.stringify(meta);
 
     logger.info('Normal operational event', { service: 'auth', ok: true });
-    logger.warn('User %s logged in with key %s', TEST_SECRETS.email, TEST_SECRETS.apiKey, meta);
+    logger.warn(
+      'User %s logged in with key %s',
+      SYNTHETIC_SAMPLES.contactEmail,
+      SYNTHETIC_SAMPLES.sampleInputTwo,
+      meta,
+    );
 
-    const err = new Error(`DB error at ${TEST_SECRETS.mongoUri}`);
+    const err = new Error(`DB error at ${SYNTHETIC_SAMPLES.sampleMongoUrl}`);
     logger.error(err);
 
-    const child = logger.child({ apiKey: TEST_SECRETS.apiKey, tenant: 'acme' });
-    child.debug('Child log message', { jwt: TEST_SECRETS.jwt });
+    const child = logger.child({ apiKey: SYNTHETIC_SAMPLES.sampleInputTwo, tenant: 'acme' });
+    child.debug('Child log message', { jwt: SYNTHETIC_SAMPLES.sampleJwt });
 
     expect(JSON.stringify(meta)).toBe(metaSnapshot);
     expect(lines.length).toBe(4);
 
     const combined = lines.join('\n');
     assertNoRawSecrets(combined);
-    expect(combined).not.toContain(TEST_SECRETS.employeeId);
+    expect(combined).not.toContain(SYNTHETIC_SAMPLES.sampleStaffId);
 
     const first = JSON.parse(lines[0] ?? '{}') as Record<string, unknown>;
     expect(first.level).toBe('info');
@@ -361,9 +367,9 @@ describe('Phase 2: Winston format integration (createMaskoraWinstonFormat)', () 
         transports: [new winston.transports.Console()],
       });
 
-      consoleLogger.info('User %s signed in', TEST_SECRETS.email, {
-        password: TEST_SECRETS.password,
-        apiKey: TEST_SECRETS.apiKey,
+      consoleLogger.info('User %s signed in', SYNTHETIC_SAMPLES.contactEmail, {
+        password: SYNTHETIC_SAMPLES.sampleInputOne,
+        apiKey: SYNTHETIC_SAMPLES.sampleInputTwo,
       });
 
       const rendered = stdoutWrites.join('');
@@ -380,27 +386,27 @@ describe('Phase 2: Winston format integration (createMaskoraWinstonFormat)', () 
       replacement: '[BLOCKED]',
       customStrategies: {
         password: () => {
-          throw new Error(`secret ${TEST_SECRETS.password}`);
+          throw new Error(`secret ${SYNTHETIC_SAMPLES.sampleInputOne}`);
         },
       },
     });
     const redactOut = redactFormat.transform({
       level: 'error',
       message: 'Login',
-      password: TEST_SECRETS.password,
+      password: SYNTHETIC_SAMPLES.sampleInputOne,
       [Symbol.for('level')]: 'error',
     });
     expect(redactOut.level).toBe('error');
     expect(redactOut.password).toBe('[BLOCKED]');
     expect(redactOut.message).toBe('Login');
     expect(redactOut[Symbol.for('level')]).toBe('error');
-    expect(JSON.stringify(redactOut)).not.toContain(TEST_SECRETS.password);
+    expect(JSON.stringify(redactOut)).not.toContain(SYNTHETIC_SAMPLES.sampleInputOne);
 
     const throwFormat = createMaskoraWinstonFormat({
       failureMode: 'throw',
       customStrategies: {
         password: () => {
-          throw new Error(`secret ${TEST_SECRETS.password}`);
+          throw new Error(`secret ${SYNTHETIC_SAMPLES.sampleInputOne}`);
         },
       },
     });
@@ -408,7 +414,7 @@ describe('Phase 2: Winston format integration (createMaskoraWinstonFormat)', () 
       throwFormat.transform({
         level: 'error',
         message: 'Login',
-        password: TEST_SECRETS.password,
+        password: SYNTHETIC_SAMPLES.sampleInputOne,
       }),
     ).toThrow(MaskoraMaskingError);
   });
@@ -447,15 +453,17 @@ describe('Phase 2: Console opt-in wrapper (createSafeConsole)', () => {
     });
 
     safeConsole.log('User login', {
-      employeeId: TEST_SECRETS.employeeId,
-      password: TEST_SECRETS.password,
+      employeeId: SYNTHETIC_SAMPLES.sampleStaffId,
+      password: SYNTHETIC_SAMPLES.sampleInputOne,
     });
-    safeConsole.info('Info %s', TEST_SECRETS.email, [{ jwt: TEST_SECRETS.jwt }]);
-    safeConsole.warn('Warn code %d', { password: TEST_SECRETS.password });
-    safeConsole.error(new Error(`Boom: ${TEST_SECRETS.postgresUri}`));
-    safeConsole.debug({ apiKey: TEST_SECRETS.apiKey });
-    safeConsole.trace('Trace event', { mongoUri: TEST_SECRETS.mongoUri });
-    safeConsole.dir({ nested: { password: TEST_SECRETS.password } }, { depth: 2 });
+    safeConsole.info('Info %s', SYNTHETIC_SAMPLES.contactEmail, [
+      { jwt: SYNTHETIC_SAMPLES.sampleJwt },
+    ]);
+    safeConsole.warn('Warn code %d', { password: SYNTHETIC_SAMPLES.sampleInputOne });
+    safeConsole.error(new Error(`Boom: ${SYNTHETIC_SAMPLES.samplePgUrl}`));
+    safeConsole.debug({ apiKey: SYNTHETIC_SAMPLES.sampleInputTwo });
+    safeConsole.trace('Trace event', { mongoUri: SYNTHETIC_SAMPLES.sampleMongoUrl });
+    safeConsole.dir({ nested: { password: SYNTHETIC_SAMPLES.sampleInputOne } }, { depth: 2 });
 
     expect(globalConsoleRef.log).toBe(originalMethods.log);
     expect(globalConsoleRef.info).toBe(originalMethods.info);
@@ -472,7 +480,7 @@ describe('Phase 2: Console opt-in wrapper (createSafeConsole)', () => {
       })),
     );
     assertNoRawSecrets(serialized);
-    expect(serialized).not.toContain(TEST_SECRETS.employeeId);
+    expect(serialized).not.toContain(SYNTHETIC_SAMPLES.sampleStaffId);
     expect(recorded).toHaveLength(7);
   });
 });
