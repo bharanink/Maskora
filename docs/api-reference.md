@@ -77,6 +77,7 @@ const safe = maskText(
     - `detectors?: DetectorSettings`
     - `strategies?: StrategySettings`
     - `customPatterns?: readonly CustomPattern[]`
+    - `rejectUnsafeCustomPatterns?: boolean` (default `false`)
     - `customStrategies?: Readonly<Record<string, CustomMaskingStrategy>>`
 - **Return Value:** Frozen `MaskoraInstance`. Caller-supplied `options` object is never mutated or frozen.
 - **Example:**
@@ -133,7 +134,7 @@ maskora.isSensitiveKey('hasPassword'); // false (boolean flag guard)
 
 - **Signature:** `getConfiguration(): MaskoraPublicConfiguration`
 - **Purpose:** Returns a deeply frozen, safe summary of the instance's active settings:
-  `{ replacement, maskingCharacter, failureMode, hasErrorHandler, limits, detectors, strategies, customSensitiveKeyCount, customPatternCount, customStrategyCount }`.
+  `{ replacement, maskingCharacter, failureMode, hasErrorHandler, limits, detectors, strategies, customSensitiveKeyCount, customPatternCount, customStrategyCount, rejectUnsafeCustomPatterns }`.
 - **Security Considerations:** Deliberately omits raw `sensitiveKeys` strings, `customPatterns` regex bodies, and function references (`onError`, `customStrategies`) so inspecting config in telemetry never exposes sensitive rule internals.
 
 ### `instance.diagnostics()`

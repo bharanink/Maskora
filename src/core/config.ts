@@ -89,6 +89,12 @@ export interface DetectorSettings {
   readonly jsonString?: boolean;
   /** Apply user-supplied `customPatterns`. @default true */
   readonly customPatterns?: boolean;
+  /** Convenience toggle enabling or disabling both IPv4 and IPv6 address detection (`ipv4`/`ipv6` override). @default false */
+  readonly ip?: boolean;
+  /** Detect and mask IPv4 addresses (`0.0.0.0` - `255.255.255.255`). @default false */
+  readonly ipv4?: boolean;
+  /** Detect and mask IPv6 addresses (full, `::`-compressed, IPv4-mapped, bracketed). @default false */
+  readonly ipv6?: boolean;
 }
 
 export interface ResolvedDetectorSettings {
@@ -102,6 +108,8 @@ export interface ResolvedDetectorSettings {
   readonly connectionString: boolean;
   readonly jsonString: boolean;
   readonly customPatterns: boolean;
+  readonly ipv4: boolean;
+  readonly ipv6: boolean;
 }
 
 export interface ReplacementStrategyOptions {
@@ -128,6 +136,7 @@ export interface StrategySettings {
   readonly email?: EmailStrategyOptions;
   readonly phone?: DigitVisibilityStrategyOptions;
   readonly creditCard?: DigitVisibilityStrategyOptions;
+  readonly ip?: ReplacementStrategyOptions;
   readonly generic?: ReplacementStrategyOptions;
 }
 
@@ -146,6 +155,9 @@ export interface ResolvedStrategySettings {
   };
   readonly creditCard: {
     readonly visibleLastDigits: number;
+  };
+  readonly ip: {
+    readonly replacement: string;
   };
   readonly generic: {
     readonly replacement: string;
@@ -214,6 +226,8 @@ export interface MaskoraOptions {
   readonly strategies?: StrategySettings;
   /** Additional custom `RegExp` rules applied to string values and text. */
   readonly customPatterns?: readonly CustomPattern[];
+  /** Reject `customPatterns` containing nested-quantifier ReDoS hazards at configuration time. @default false */
+  readonly rejectUnsafeCustomPatterns?: boolean;
   /** Field-specific custom masking functions keyed by normalized property name. */
   readonly customStrategies?: Readonly<Record<string, CustomMaskingStrategy>>;
 }
@@ -230,6 +244,7 @@ export interface ResolvedMaskoraOptions {
   readonly detectors: ResolvedDetectorSettings;
   readonly strategies: ResolvedStrategySettings;
   readonly customPatterns: readonly CompiledCustomPattern[];
+  readonly rejectUnsafeCustomPatterns: boolean;
   readonly customStrategies: ReadonlyMap<string, CustomMaskingStrategy>;
 }
 
@@ -248,6 +263,7 @@ export interface MaskoraPublicConfiguration {
   readonly customSensitiveKeyCount: number;
   readonly customPatternCount: number;
   readonly customStrategyCount: number;
+  readonly rejectUnsafeCustomPatterns: boolean;
 }
 
 /**
@@ -288,6 +304,8 @@ export const DEFAULT_DETECTOR_SETTINGS: ResolvedDetectorSettings = Object.freeze
   connectionString: true,
   jsonString: true,
   customPatterns: true,
+  ipv4: false,
+  ipv6: false,
 });
 
 /**

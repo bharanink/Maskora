@@ -6,6 +6,7 @@ import {
   MaskoraIntegrationError,
   MaskoraMaskingError,
   createMaskora,
+  isSafeCustomPattern,
   mask,
   maskText,
   type CustomMaskingStrategy,
@@ -50,10 +51,17 @@ import {
 describe('TypeScript Public API & Compile-Time Contract Checks', () => {
   it('infers public functions, instance methods, configuration types, and integrations accurately', () => {
     const limits: ResourceLimits = { maxDepth: 32, maxNodes: 5_000 };
-    const detectors: DetectorSettings = { email: true, jwt: true };
+    const detectors: DetectorSettings = {
+      email: true,
+      jwt: true,
+      ip: true,
+      ipv4: true,
+      ipv6: false,
+    };
     const strategies: StrategySettings = {
       password: { replacement: '[HIDDEN]' },
       email: { visibleLocalCharacters: 2 },
+      ip: { replacement: '[IP]' },
     };
     const pattern: CustomPattern = { name: 'emp', pattern: /EMP-\d+/g, replacement: '[EMP]' };
     const customStrategy: CustomMaskingStrategy = (val) =>
@@ -65,9 +73,12 @@ describe('TypeScript Public API & Compile-Time Contract Checks', () => {
       detectors,
       strategies,
       customPatterns: [pattern],
+      rejectUnsafeCustomPatterns: true,
       customStrategies: { badge: customStrategy },
       failureMode: 'redact',
     };
+
+    expectTypeOf(isSafeCustomPattern).toEqualTypeOf<(pattern: RegExp) => boolean>();
 
     const instance = createMaskora(options);
     expectTypeOf(instance).toEqualTypeOf<MaskoraInstance>();
@@ -120,6 +131,11 @@ describe('TypeScript Public API & Compile-Time Contract Checks', () => {
       detectors: { email: 'true' },
     };
 
+    const _badRejectUnsafe: MaskoraOptions = {
+      // @ts-expect-error rejectUnsafeCustomPatterns expects boolean
+      rejectUnsafeCustomPatterns: 'true',
+    };
+
     const _badLimitType: MaskoraOptions = {
       // @ts-expect-error limits.maxDepth expects number
       limits: { maxDepth: '64' },
@@ -133,6 +149,7 @@ describe('TypeScript Public API & Compile-Time Contract Checks', () => {
 
     expect(_badFailureMode).toBeDefined();
     expect(_badDetectorValue).toBeDefined();
+    expect(_badRejectUnsafe).toBeDefined();
     expect(_badLimitType).toBeDefined();
     expect(_badPatternType).toBeDefined();
   });

@@ -7,6 +7,7 @@
 
 import { normalizeKey, tokenizeKey } from '../utils/normalize-key';
 import { MaskoraConfigurationError } from '../utils/safe-object';
+import { isSafeCustomPattern } from './detector';
 import {
   DEFAULT_DETECTOR_SETTINGS,
   DEFAULT_LIMITS,
@@ -35,6 +36,7 @@ const TOP_LEVEL_KEYS = new Set([
   'detectors',
   'strategies',
   'customPatterns',
+  'rejectUnsafeCustomPatterns',
   'customStrategies',
 ]);
 
@@ -51,6 +53,9 @@ const DETECTOR_KEYS = new Set([
   'connectionString',
   'jsonString',
   'customPatterns',
+  'ip',
+  'ipv4',
+  'ipv6',
 ]);
 
 const STRATEGY_CATEGORY_KEYS = new Set([
@@ -59,6 +64,7 @@ const STRATEGY_CATEGORY_KEYS = new Set([
   'email',
   'phone',
   'creditCard',
+  'ip',
   'generic',
 ]);
 const REPLACEMENT_ONLY_KEYS = new Set(['replacement']);
@@ -81,6 +87,7 @@ const DEFAULT_RESOLVED_STRATEGIES: ResolvedStrategySettings = Object.freeze({
   email: Object.freeze({ visibleLocalCharacters: 1 }),
   phone: Object.freeze({ visibleLastDigits: 4 }),
   creditCard: Object.freeze({ visibleLastDigits: 4 }),
+  ip: Object.freeze({ replacement: DEFAULT_REDACTION_TEXT }),
   generic: Object.freeze({ replacement: DEFAULT_REDACTION_TEXT }),
 });
 
@@ -312,6 +319,14 @@ function validateDetectors(value: unknown): ResolvedDetectorSettings {
   }
 
   const entries = readConfigEntries(value, 'detectors', DETECTOR_KEYS);
+  const rawIp = entries.get('ip');
+  if (rawIp !== undefined && typeof rawIp !== 'boolean') {
+    throw new MaskoraConfigurationError(
+      'Invalid Maskora configuration: "detectors.ip" must be a boolean (true or false).',
+    );
+  }
+
+  const ipDefault = rawIp ?? false;
   const resolved: Record<keyof ResolvedDetectorSettings, boolean> = {
     email: DEFAULT_DETECTOR_SETTINGS.email,
     phone: DEFAULT_DETECTOR_SETTINGS.phone,
@@ -323,10 +338,12 @@ function validateDetectors(value: unknown): ResolvedDetectorSettings {
     connectionString: DEFAULT_DETECTOR_SETTINGS.connectionString,
     jsonString: DEFAULT_DETECTOR_SETTINGS.jsonString,
     customPatterns: DEFAULT_DETECTOR_SETTINGS.customPatterns,
+    ipv4: ipDefault,
+    ipv6: ipDefault,
   };
 
   for (const [key, entryValue] of entries) {
-    if (entryValue === undefined) {
+    if (key === 'ip' || entryValue === undefined) {
       continue;
     }
     if (typeof entryValue !== 'boolean') {
@@ -408,11 +425,18 @@ function validateStrategies(
       email: Object.freeze({ visibleLocalCharacters: 1 }),
       phone: Object.freeze({ visibleLastDigits: 4 }),
       creditCard: Object.freeze({ visibleLastDigits: 4 }),
+      ip: Object.freeze({ replacement: defaultGenericReplacement }),
       generic: Object.freeze({ replacement: defaultGenericReplacement }),
     });
   }
 
   const entries = readConfigEntries(value, 'strategies', STRATEGY_CATEGORY_KEYS);
+
+  const generic = validateReplacementStrategy(
+    entries.get('generic'),
+    'strategies.generic',
+    defaultGenericReplacement,
+  );
 
   return Object.freeze({
     password: validateReplacementStrategy(
@@ -428,17 +452,15 @@ function validateStrategies(
     email: validateEmailStrategy(entries.get('email')),
     phone: validateDigitStrategy(entries.get('phone'), 'strategies.phone'),
     creditCard: validateDigitStrategy(entries.get('creditCard'), 'strategies.creditCard'),
-    generic: validateReplacementStrategy(
-      entries.get('generic'),
-      'strategies.generic',
-      defaultGenericReplacement,
-    ),
+    ip: validateReplacementStrategy(entries.get('ip'), 'strategies.ip', generic.replacement),
+    generic,
   });
 }
 
 function validateCustomPatterns(
   value: unknown,
   defaultReplacement: string,
+  rejectUnsafeCustomPatterns: boolean,
 ): readonly CompiledCustomPattern[] {
   if (value === undefined) {
     return EMPTY_CUSTOM_PATTERNS;
@@ -464,6 +486,12 @@ function validateCustomPatterns(
     if (!(pattern instanceof RegExp)) {
       throw new MaskoraConfigurationError(
         `Invalid Maskora configuration: "${sectionName}.pattern" must be a RegExp instance (for example /EMP-\\d{5}/g).`,
+      );
+    }
+
+    if (rejectUnsafeCustomPatterns && !isSafeCustomPattern(pattern)) {
+      throw new MaskoraConfigurationError(
+        `Invalid Maskora configuration: "${sectionName}.pattern" contains nested quantifiers or backtracking-prone wildcards.`,
       );
     }
 
@@ -547,11 +575,20 @@ export function validateAndResolveOptions(options: MaskoraOptions = {}): Resolve
       detectors: DEFAULT_DETECTOR_SETTINGS,
       strategies: DEFAULT_RESOLVED_STRATEGIES,
       customPatterns: EMPTY_CUSTOM_PATTERNS,
+      rejectUnsafeCustomPatterns: false,
       customStrategies: EMPTY_CUSTOM_STRATEGIES,
     });
   }
 
   const topEntries = readConfigEntries(options, 'options', TOP_LEVEL_KEYS);
+
+  const rawRejectUnsafePatterns = topEntries.get('rejectUnsafeCustomPatterns');
+  if (rawRejectUnsafePatterns !== undefined && typeof rawRejectUnsafePatterns !== 'boolean') {
+    throw new MaskoraConfigurationError(
+      'Invalid Maskora configuration: "rejectUnsafeCustomPatterns" must be a boolean (true or false).',
+    );
+  }
+  const rejectUnsafeCustomPatterns = rawRejectUnsafePatterns ?? false;
 
   const rawMaskingChar = topEntries.get('maskingCharacter');
   const hasExplicitMaskingChar = rawMaskingChar !== undefined;
@@ -598,6 +635,7 @@ export function validateAndResolveOptions(options: MaskoraOptions = {}): Resolve
   const customPatterns = validateCustomPatterns(
     topEntries.get('customPatterns'),
     strategies.generic.replacement,
+    rejectUnsafeCustomPatterns,
   );
 
   const customStrategies = validateCustomStrategies(topEntries.get('customStrategies'));
@@ -614,6 +652,7 @@ export function validateAndResolveOptions(options: MaskoraOptions = {}): Resolve
     detectors,
     strategies,
     customPatterns,
+    rejectUnsafeCustomPatterns,
     customStrategies,
   });
 }

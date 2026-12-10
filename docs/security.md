@@ -55,7 +55,7 @@ For detailed analysis, see:
 
 - Built-in value detectors avoid nested-quantifier backtracking regexes and reject non-matching candidates in linear character scans.
 - User `customPatterns` are cloned internally per instance (`lastIndex` isolated) and bounded by `limits.maxStringLength` (`100_000` chars by default).
-- Because JavaScript's `RegExp` engine has no built-in per-match timeout, developers must avoid pathological backtracking patterns such as `(a+)+` in `customPatterns`. Custom patterns can also be disabled per instance via `detectors: { customPatterns: false }`.
+- Set `rejectUnsafeCustomPatterns: true` (or check patterns upfront with `isSafeCustomPattern(pattern)`) to reject nested-quantifier ReDoS patterns such as `(a+)+` or consecutive unbounded wildcards (`.*.*`) at configuration time. Because JavaScript's `RegExp` engine has no built-in per-match timeout, `customPatterns` can also be disabled per instance via `detectors: { customPatterns: false }`.
 
 ### Custom Strategy Hardening
 

@@ -26,13 +26,15 @@ Default settings:
 - `replacement`: `'[REDACTED]'`
 - `failureMode`: `'throw'`
 - `limits`: `{ maxDepth: 64, maxNodes: 10000, maxStringLength: 100000, maxArrayLength: 5000 }`
-- `detectors`: all 10 value/format detectors enabled (`true`)
+- `detectors`: 10 core value/format detectors enabled (`true`); `ipv4` and `ipv6` disabled by default (`false`) for backward compatibility
+- `rejectUnsafeCustomPatterns`: `false`
 - `strategies`:
   - `password`: `{ replacement: '********' }`
   - `token`: `{ replacement: '[REDACTED]' }`
   - `email`: `{ visibleLocalCharacters: 1 }`
   - `phone`: `{ visibleLastDigits: 4 }`
   - `creditCard`: `{ visibleLastDigits: 4 }`
+  - `ip`: `{ replacement: '[REDACTED]' }`
   - `generic`: `{ replacement: '[REDACTED]' }`
 
 ---
@@ -73,6 +75,9 @@ const maskora = createMaskora({
     connectionString: true,
     jsonString: false, // skip JSON.parse scanning if all payloads are already parsed objects
     customPatterns: true,
+    ip: false, // shorthand to toggle both ipv4 and ipv6 (ipv4/ipv6 flags override ip)
+    ipv4: true,
+    ipv6: false,
   },
 });
 ```
@@ -95,6 +100,7 @@ const maskora = createMaskora({
     email: { visibleLocalCharacters: 2 },
     phone: { visibleLastDigits: 4 },
     creditCard: { visibleLastDigits: 4 },
+    ip: { replacement: '[IP REDACTED]' },
     generic: { replacement: '[GENERIC_MASKED]' },
   },
 });
@@ -156,7 +162,7 @@ Safety behavior:
 
 - Maskora copies each pattern's `source` and `flags` internally, resetting `lastIndex` safely so your original `RegExp` instance is never mutated.
 - Zero-length regex matches are skipped cleanly to prevent infinite loops.
-- Always avoid catastrophic backtracking patterns (e.g. `(a+)+`).
+- Enable `rejectUnsafeCustomPatterns: true` (or call `isSafeCustomPattern(pattern)`) to reject nested-quantifier ReDoS hazards (`(a+)+`, `(.*a){2,}`, `.*.*`) upfront with `MaskoraConfigurationError`.
 
 ---
 
@@ -182,7 +188,7 @@ When inspecting an object property `(key, value)`:
 1. **`customStrategies` (by normalized `key`):** Highest priority. If matched, executed directly on `value`.
 2. **Custom `sensitiveKeys` (by normalized `key`):** Masks primitives via `generic.replacement` (or masks sensitive containers recursively while keeping `generic` context for children).
 3. **Built-in key/header category (`matchSensitiveKey`):** Applies the category strategy (`password`, `email`, `phone`, `token`, `creditCard`, or `generic` for `secret` / `apiCredential` / `paymentSecret` / `identity`).
-4. **Value & format detectors (when no key rule matched):** Applies enabled value checks (`jwt`, `email`, `creditCard`, `phone`, `url`, `connectionString`, `apiKey`, `jsonString`, `text`) plus `customPatterns`.
+4. **Value & format detectors (when no key rule matched):** Both `mask()` and `maskText()` follow the same deterministic string pipeline: `maxStringLength` guard -> `jsonString` -> `customPatterns` -> standalone exact checks (`jwt`, `email`, `creditCard`, `phone`, `ipv6`, `ipv4`, `apiKey`, `connectionString`, `url`) -> free-text multi-secret scan (`detectors.text`, or PEM fallback if `text: false`).
 
 ---
 

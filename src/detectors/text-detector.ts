@@ -7,6 +7,7 @@
 import { type ResolvedMaskoraOptions } from '../core/config';
 import {
   applyCustomPatterns,
+  detectSensitiveValue,
   isCreditCardValue,
   isEmailValue,
   isJwtLikeToken,
@@ -20,10 +21,11 @@ import {
   resolveKeyRules,
   type SensitiveCategory,
 } from '../core/rules';
-import { maskApiKeysInText } from './api-key-detector';
-import { maskConnectionStringsInText } from './connection-string-detector';
+import { isApiKeyValue, maskApiKeysInText, maskPrivateKeyBlocks } from './api-key-detector';
+import { maskConnectionString, maskConnectionStringsInText } from './connection-string-detector';
+import { maskIpAddressesInText } from './ip-detector';
 import { maskJsonString, type TraverseCallback } from './json-string-detector';
-import { maskUrlsInText } from './url-detector';
+import { isUrlCandidate, maskUrlString, maskUrlsInText } from './url-detector';
 
 const EXPLICIT_KV_PATTERN =
   /\b([A-Za-z_][A-Za-z0-9_.-]{1,63})\s*(:=|=|:)\s*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|(Bearer\s+[A-Za-z0-9._~+/-]{6,}={0,2}|[^\s,;"')}]+))/gi;
@@ -375,8 +377,14 @@ function maskEmailsInText(input: string, options: ResolvedMaskoraOptions): strin
 }
 
 /**
- * Runs the Phase 4 text detection and masking pipeline on a string using resolved options.
- * Optional `traverseFn` enables nested serialized JSON string masking without circular imports.
+ * Runs the unified string detection and masking pipeline on a string using resolved options.
+ * Rule application order:
+ * 1. Resource length cap (`limits.maxStringLength`) -> generic replacement
+ * 2. Serialized JSON (`detectors.jsonString`, when `traverseFn` is supplied)
+ * 3. Custom `RegExp` patterns (`detectors.customPatterns`)
+ * 4. Standalone exact value/scheme checks (`jwt`, `email`, `creditCard`, `phone`, `ipv4`/`ipv6`, `apiKey`, `connectionString`, `url`)
+ * 5. Free-text multi-secret scan (`detectors.text`): DB URIs -> URLs -> key/value pairs & phrases -> API keys/PEM/Bearer -> JWTs -> emails -> credit cards -> phones -> IPv4/IPv6
+ * 6. PEM private-key fallback when `detectors.text` is false and `detectors.apiKey` is true
  */
 export function maskTextWithOptions(
   input: string,
@@ -408,7 +416,37 @@ export function maskTextWithOptions(
       ? applyCustomPatterns(input, options.customPatterns)
       : input;
 
+  // Standalone value & scheme matchers apply consistently regardless of `detectors.text`
+  const detectedCategory = detectSensitiveValue(current, options.detectors);
+  if (detectedCategory !== null) {
+    return String(applyCategoryMask(detectedCategory, current, options));
+  }
+
+  if (options.detectors.apiKey && isApiKeyValue(current)) {
+    return options.strategies.token.replacement;
+  }
+
+  if (options.detectors.connectionString) {
+    const maskedDb = maskConnectionString(current, options);
+    if (maskedDb !== current) {
+      return maskedDb;
+    }
+  }
+
+  if (options.detectors.url && isUrlCandidate(current)) {
+    const maskedUrl = maskUrlString(current, options);
+    return options.detectors.ipv4 || options.detectors.ipv6
+      ? maskIpAddressesInText(maskedUrl, options.strategies.ip.replacement, {
+          ipv4: options.detectors.ipv4,
+          ipv6: options.detectors.ipv6,
+        })
+      : maskedUrl;
+  }
+
   if (!options.detectors.text) {
+    if (options.detectors.apiKey) {
+      return maskPrivateKeyBlocks(current, options.strategies.generic.replacement);
+    }
     return current;
   }
 
@@ -464,6 +502,13 @@ export function maskTextWithOptions(
     current = current.replace(FORMATTED_PHONE_IN_TEXT_PATTERN, (candidate) =>
       isPhoneValue(candidate) ? String(applyCategoryMask('phone', candidate, options)) : candidate,
     );
+  }
+
+  if (options.detectors.ipv4 || options.detectors.ipv6) {
+    current = maskIpAddressesInText(current, options.strategies.ip.replacement, {
+      ipv4: options.detectors.ipv4,
+      ipv6: options.detectors.ipv6,
+    });
   }
 
   return current;

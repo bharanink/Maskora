@@ -33,7 +33,7 @@ export {
   type ResourceLimits,
   type StrategySettings,
 } from './core/config';
-export type { DetectionFinding, Detector } from './core/detector';
+export { isSafeCustomPattern, type DetectionFinding, type Detector } from './core/detector';
 export {
   createMaskContext,
   createMaskora,

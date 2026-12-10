@@ -22,6 +22,8 @@ const API_KEY_SOURCES: readonly string[] = [
   '\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b',
   // Google API keys
   '\\bAIza[0-9A-Za-z_-]{20,}\\b',
+  // npm access tokens
+  '\\bnpm_[A-Za-z0-9]{20,}\\b',
 ];
 
 const COMBINED_API_KEY_EXACT = new RegExp(`^(?:${API_KEY_SOURCES.join('|')})$`);
@@ -46,6 +48,8 @@ function hasApiKeyPrefixHint(trimmed: string): boolean {
       return trimmed.startsWith('AKIA') || trimmed.startsWith('ASIA') || trimmed.startsWith('AIza');
     case 120: // 'x' -> xox
       return c1 === 111 && trimmed.charCodeAt(2) === 120;
+    case 110: // 'n' -> npm_
+      return c1 === 112 && trimmed.startsWith('npm_');
     default:
       return false;
   }
@@ -81,18 +85,19 @@ export function maskPrivateKeyBlocks(input: string, replacement: string): string
     }
 
     const lineEnd = input.indexOf('\n', beginIdx);
-    const headerEnd = lineEnd === -1 ? input.length : lineEnd;
-    const headerLine = input.slice(beginIdx, headerEnd);
+    const headerLineEnd = lineEnd === -1 ? input.length : lineEnd;
+    const markerIdx = input.indexOf(PEM_PRIVATE_KEY_MARKER, beginIdx);
 
-    if (!headerLine.includes(PEM_PRIVATE_KEY_MARKER)) {
+    if (markerIdx === -1 || markerIdx >= headerLineEnd) {
       output += input.slice(cursor, beginIdx + PEM_BEGIN_PREFIX.length);
       cursor = beginIdx + PEM_BEGIN_PREFIX.length;
       continue;
     }
 
+    const headerClose = markerIdx + PEM_PRIVATE_KEY_MARKER.length;
     output += input.slice(cursor, beginIdx) + replacement;
 
-    const endMarkerIdx = input.indexOf(PEM_END_PREFIX, headerEnd);
+    const endMarkerIdx = input.indexOf(PEM_END_PREFIX, headerClose);
     if (endMarkerIdx === -1) {
       cursor = input.length;
       break;

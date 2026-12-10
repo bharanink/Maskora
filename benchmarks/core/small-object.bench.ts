@@ -40,6 +40,11 @@ const smallCustomPayload = {
   message: 'Synced record EMP-90214 successfully',
 };
 
+const largeNonSensitivePayload: Record<string, unknown> = {};
+for (let i = 0; i < 200; i += 1) {
+  largeNonSensitivePayload[`metric_${String(i)}`] = i % 2 === 0 ? `status_${String(i)}` : i;
+}
+
 export const smallObjectBenchmarks: readonly BenchmarkCase[] = [
   {
     suite: 'core',
@@ -58,6 +63,15 @@ export const smallObjectBenchmarks: readonly BenchmarkCase[] = [
     batchSize: 500,
     samples: 40,
     run: () => mask(smallInnocentPayload),
+  },
+  {
+    suite: 'core',
+    name: 'Large object (200 non-sensitive fields)',
+    datasetDescription: '200 neutral keys with scalar values (throughput baseline)',
+    warmupIterations: 100,
+    batchSize: 50,
+    samples: 30,
+    run: () => mask(largeNonSensitivePayload),
   },
   {
     suite: 'core',
