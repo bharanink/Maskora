@@ -1,6 +1,9 @@
 import { Writable } from 'node:stream';
 import winston from 'winston';
-import { createMaskoraWinston } from '../../src/integrations/winston/index';
+import {
+  createMaskoraWinston,
+  createMaskoraWinstonFormat,
+} from '../../src/integrations/winston/index';
 import { type BenchmarkCase } from '../harness';
 
 const sinkStream = new Writable({
@@ -17,6 +20,13 @@ const rawWinston = winston.createLogger({
 rawWinston.pipe(sinkStream);
 
 const safeWinston = createMaskoraWinston(rawWinston);
+
+const formattedWinston = winston.createLogger({
+  level: 'info',
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
+  format: winston.format.combine(createMaskoraWinstonFormat(), winston.format.json()),
+});
+formattedWinston.pipe(sinkStream);
 
 const logMeta = {
   requestId: 'req_771234',
@@ -47,6 +57,18 @@ export const winstonBenchmarks: readonly BenchmarkCase[] = [
     samples: 30,
     run: () => {
       safeWinston.info('User login processed', logMeta);
+      return 1;
+    },
+  },
+  {
+    suite: 'integrations',
+    name: 'Winston format (createMaskoraWinstonFormat)',
+    datasetDescription: 'Winston with createMaskoraWinstonFormat() + json() formatting',
+    warmupIterations: 500,
+    batchSize: 100,
+    samples: 30,
+    run: () => {
+      formattedWinston.info('User login processed', logMeta);
       return 1;
     },
   },

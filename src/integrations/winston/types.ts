@@ -1,3 +1,4 @@
+import { type MaskoraOptions } from '../../core/config';
 import { type MaskoraInstance } from '../../core/mask';
 
 export interface WinstonLogEntry {
@@ -29,8 +30,20 @@ export interface WinstonLikeLogger {
   readonly child?: (options: object) => WinstonLikeLogger;
 }
 
-export interface MaskoraWinstonOptions {
+export type MaskoraWinstonOptions = MaskoraOptions & {
   readonly maskora?: MaskoraInstance;
+};
+
+export interface WinstonFormatInfo {
+  level: string;
+  message: unknown;
+  [key: string]: unknown;
+  [key: symbol]: unknown;
+}
+
+export interface MaskoraWinstonFormat {
+  readonly options: Readonly<Record<string, never>>;
+  transform(info: WinstonFormatInfo, opts?: unknown): WinstonFormatInfo;
 }
 
 export interface MaskoraWinstonLeveledLogMethod {

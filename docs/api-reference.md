@@ -201,9 +201,9 @@ All Maskora runtime errors extend `MaskoraError` (`instanceof Error && instanceo
 
 ## 6. Integration Entry Points
 
-- `maskora/pino` — `createMaskoraPino(logger, options?)` ([Guide](./integrations/pino.md))
-- `maskora/winston` — `createMaskoraWinston(logger, options?)` ([Guide](./integrations/winston.md))
-- `maskora/console` — `createMaskoraConsole(options?)` ([Guide](./integrations/console.md))
+- `maskora/pino` — `createMaskoraPinoOptions(options?, basePinoOptions?)`, `createMaskoraPino(logger, options?)` ([Guide](./integrations/pino.md))
+- `maskora/winston` — `createMaskoraWinstonFormat(options?)`, `createMaskoraWinston(logger, options?)` ([Guide](./integrations/winston.md))
+- `maskora/console` — `createSafeConsole(options?)`, `createMaskoraConsole(options?)` ([Guide](./integrations/console.md))
 - `maskora/express` — `maskoraExpress(options?)` ([Guide](./integrations/express.md))
 - `maskora/fastify` — `maskoraFastify` plugin ([Guide](./integrations/fastify.md))
 - `maskora/nestjs` — `MaskoraModule`, `MaskoraInterceptor`, `MaskoraService`, `MASKORA_INSTANCE`, `MASKORA_OPTIONS` ([Guide](./integrations/nestjs.md))

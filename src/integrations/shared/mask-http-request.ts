@@ -42,7 +42,7 @@ export interface ResolvedHttpIntegrationOptions {
 export function resolveHttpIntegrationOptions(
   options?: MaskoraHttpOptions,
 ): ResolvedHttpIntegrationOptions {
-  const maskora = resolveIntegrationMaskora(options);
+  const maskora = resolveIntegrationMaskora(options, ['replaceRequest']);
 
   const rawOptions = options as { replaceRequest?: unknown } | undefined;
   const rawReplace = rawOptions?.replaceRequest;

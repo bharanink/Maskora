@@ -209,16 +209,49 @@ See [docs/detection.md](./docs/detection.md) for all detection rules, false-posi
 
 ## 7. Logger & Framework Integrations
 
+All logger and framework integrations are **optional** (`pino >= 8.0.0` and `winston >= 3.0.0` are optional peer dependencies). Core `import { mask } from 'maskora'` works with zero runtime dependencies.
+
 - **Loggers:**
-  - [Pino (`maskora/pino`)](./docs/integrations/pino.md) — `createMaskoraPino(logger, { maskora? })`
-  - [Winston (`maskora/winston`)](./docs/integrations/winston.md) — `createMaskoraWinston(logger, { maskora? })`
-  - [Node.js Console (`maskora/console`)](./docs/integrations/console.md) — opt-in `createMaskoraConsole({ maskora?, target? })` (never patches `globalThis.console`)
+  - [Pino (`maskora/pino`)](./docs/integrations/pino.md) — `createMaskoraPinoOptions(options?, basePinoOptions?)` for native `pino(...)` configuration (`hooks.logMethod`, `formatters.bindings`, `onChild`), plus `createMaskoraPino(logger, options?)`
+  - [Winston (`maskora/winston`)](./docs/integrations/winston.md) — `createMaskoraWinstonFormat(options?)` for `winston.format.combine(...)`, plus `createMaskoraWinston(logger, options?)`
+  - [Node.js Console (`maskora/console`)](./docs/integrations/console.md) — opt-in `createSafeConsole(options?)` / `createMaskoraConsole(options?)` (`log`, `info`, `warn`, `error`, `debug`, `trace`, `dir`; never modifies `globalThis.console`)
 - **HTTP Frameworks:**
   - [Express (`maskora/express`)](./docs/integrations/express.md) — `maskoraExpress({ maskora?, replaceRequest? })` attaches `req.maskora`
   - [Fastify (`maskora/fastify`)](./docs/integrations/fastify.md) — `maskoraFastify` decorates `request.maskora` in `preHandler`
   - [NestJS (`maskora/nestjs`)](./docs/integrations/nestjs.md) — `MaskoraModule`, `MaskoraInterceptor`, `MaskoraService`
 
-> **Opt-In Security Boundary:** Wrapped loggers only mask calls made through `safeLogger`, and Express/Fastify/NestJS leave `req.body` and `req.headers` untouched unless `replaceRequest: true` is configured. Direct calls to `console.log()` or logging raw `req.body` bypass Maskora.
+### Logger Integration Quick Examples
+
+```typescript
+// Pino (pino >= 8.0.0)
+import pino from 'pino';
+import { createMaskoraPinoOptions } from 'maskora/pino';
+
+const pinoLogger = pino(createMaskoraPinoOptions({ sensitiveKeys: ['employeeId'] }));
+pinoLogger.info({ email: 'user@example.com', password: 'demo-password' }, 'User login');
+
+// Winston (winston >= 3.0.0)
+import winston from 'winston';
+import { createMaskoraWinstonFormat } from 'maskora/winston';
+
+const winstonLogger = winston.createLogger({
+  format: winston.format.combine(
+    winston.format.timestamp(),
+    createMaskoraWinstonFormat({ sensitiveKeys: ['employeeId'] }),
+    winston.format.json(),
+  ),
+  transports: [new winston.transports.Console()],
+});
+winstonLogger.info('User login', { email: 'user@example.com', password: 'demo-password' });
+
+// Opt-in Safe Console (zero extra packages required)
+import { createSafeConsole } from 'maskora/console';
+
+const safeConsole = createSafeConsole({ replacement: '[MASKED]' });
+safeConsole.log({ email: 'user@example.com', apiKey: 'sk_example_123456' });
+```
+
+> **Opt-In Security Boundary:** Wrapped or configured loggers only mask events passing through that integration pipeline, and Express/Fastify/NestJS leave `req.body` and `req.headers` untouched unless `replaceRequest: true` is configured. Direct calls to `console.log()` bypass Maskora. All integrations fail closed without leaking original secrets into error messages or fallback output.
 
 ---
 

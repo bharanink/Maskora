@@ -18,6 +18,7 @@ import {
   type BenchmarkResult,
 } from './harness';
 import { frameworkBenchmarks } from './integrations/framework.bench';
+import { pinoOptionsBenchmarks } from './integrations/logger-options.bench';
 import { pinoBenchmarks } from './integrations/pino.bench';
 import { winstonBenchmarks } from './integrations/winston.bench';
 import { normalizeKeyBenchmarks } from './utils/normalize-key.bench';
@@ -34,6 +35,7 @@ const ALL_BENCHMARKS: readonly BenchmarkCase[] = [
   ...jwtDetectionBenchmarks,
   ...creditCardDetectionBenchmarks,
   ...pinoBenchmarks,
+  ...pinoOptionsBenchmarks,
   ...winstonBenchmarks,
   ...frameworkBenchmarks,
 ];

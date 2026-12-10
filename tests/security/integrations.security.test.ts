@@ -163,4 +163,67 @@ describe('Security: Logger and framework integration verification', () => {
       });
     }
   });
+
+  it('keeps createMaskoraPinoOptions and createMaskoraWinstonFormat fail-closed and free of getter execution', async () => {
+    const { createMaskoraPinoOptions } = await import('../../src/integrations/pino/index');
+    const { createMaskoraWinstonFormat } = await import('../../src/integrations/winston/index');
+    const rawSecret = 'Security_Secret_9911!';
+    let getterInvoked = false;
+
+    const throwingFormat = createMaskoraWinstonFormat({
+      failureMode: 'throw',
+      customStrategies: {
+        password: () => {
+          throw new Error(`leak ${rawSecret}`);
+        },
+      },
+    });
+
+    const infoWithGetter = {
+      level: 'info',
+      message: 'Login',
+      password: rawSecret,
+      get trap(): string {
+        getterInvoked = true;
+        return rawSecret;
+      },
+    };
+
+    expect(() => throwingFormat.transform(infoWithGetter)).toThrow(MaskoraError);
+    expect(getterInvoked).toBe(false);
+
+    const redactFormat = createMaskoraWinstonFormat({
+      failureMode: 'redact',
+      replacement: '[SAFE_FAIL_CLOSED]',
+      customStrategies: {
+        password: () => {
+          throw new Error(`leak ${rawSecret}`);
+        },
+      },
+    });
+    const safeFailOut = redactFormat.transform({
+      level: 'error',
+      message: 'Login',
+      password: rawSecret,
+      [Symbol.for('level')]: 'error',
+    });
+    expect(safeFailOut.password).toBe('[SAFE_FAIL_CLOSED]');
+    expect(safeFailOut.message).toBe('Login');
+    expect(safeFailOut[Symbol.for('level')]).toBe('error');
+    expect(JSON.stringify(safeFailOut)).not.toContain(rawSecret);
+
+    const malformedOut = redactFormat.transform(null as never);
+    expect(malformedOut.message).toBe('[SAFE_FAIL_CLOSED]');
+    expect(malformedOut.level).toBe('info');
+
+    expect(() =>
+      createMaskoraPinoOptions(undefined, {
+        get level(): string {
+          getterInvoked = true;
+          return 'info';
+        },
+      }),
+    ).toThrow(MaskoraError);
+    expect(getterInvoked).toBe(false);
+  });
 });

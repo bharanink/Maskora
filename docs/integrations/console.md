@@ -107,3 +107,27 @@ const safeCustomConsole = createMaskoraConsole({
 - **Why does `console.log(user)` still print raw passwords?** Because `maskora/console` is strictly opt-in and never patches global Node objects. Replace `console.log` calls with `safeConsole.log` (or ESLint rules restricting bare `console`).
 - **Invalid `target` throws `MaskoraIntegrationError`:** Any custom `target` must define `log`, `info`, `warn`, `error`, and `debug` methods.
 - **Throwing `customStrategies` under `failureMode: 'throw'`:** Throws a sanitized `MaskoraMaskingError` before calling `target`.
+
+---
+
+## 8. `createSafeConsole` Alias & Inline Configuration
+
+`maskora/console` also exports `createSafeConsole` (alongside `SafeConsole` and `SafeConsoleOptions` types) as a direct alias of `createMaskoraConsole`, accepting either `{ maskora, target }` or inline `MaskoraOptions`:
+
+```typescript
+import { createSafeConsole, type SafeConsole } from 'maskora/console';
+
+const safeConsole: SafeConsole = createSafeConsole({
+  sensitiveKeys: ['employeeId'],
+  replacement: '[MASKED]',
+});
+
+safeConsole.log('User login', {
+  email: 'user@example.com',
+  password: 'sample-password',
+  employeeId: 'EMP-10234',
+});
+```
+
+- **Global console protection:** `createSafeConsole` never modifies or replaces `globalThis.console`. Any code calling bare `console.log(...)` directly still emits unmasked data.
+- **Unsupported / coerced formatting note:** Format specifiers such as `%d`, `%i`, or `%f` coerce non-numeric objects to `NaN` via Node's `util.format`; `%s` renders the already-masked string/value, while `%o`/`%O`/`%j` inspect the masked copy. Console methods not wrapped by `SafeConsole` (such as `console.table`, `console.dirxml`, or `console.group`) are intentionally omitted—call `mask()` directly before passing values to those APIs.

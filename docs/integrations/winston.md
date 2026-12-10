@@ -142,7 +142,49 @@ All Winston call styles are sanitized:
 
 ---
 
-## 9. Limitations & Troubleshooting
+## 9. Format Transform (`createMaskoraWinstonFormat`) — Native `winston.format.combine`
 
-- **Bypassing the wrapper:** Calling `rawLogger.info(...)` or `winston.info(...)` directly bypasses Maskora. Export and inject `safeLogger` only.
-- **No global monkey-patching:** `createMaskoraWinston` leaves global `winston` and original `rawLogger` methods untouched.
+For standard Winston format pipelines, pass `createMaskoraWinstonFormat()` directly to `winston.format.combine(...)`:
+
+```typescript
+import winston from 'winston';
+import { createMaskoraWinstonFormat } from 'maskora/winston';
+
+const logger = winston.createLogger({
+  level: 'info',
+  format: winston.format.combine(
+    winston.format.timestamp(),
+    winston.format.errors({ stack: true }),
+    winston.format.splat(),
+    createMaskoraWinstonFormat({
+      sensitiveKeys: ['employeeId'],
+      strategies: { email: { visibleLocalCharacters: 2 } },
+    }),
+    winston.format.json(),
+  ),
+  transports: [new winston.transports.Console()],
+});
+
+logger.info('User login', {
+  email: 'user@example.com',
+  password: 'sample-password',
+  employeeId: 'EMP-10234',
+});
+```
+
+---
+
+## 10. Supported Versions, Behavior & Troubleshooting
+
+- **Supported Winston versions:** `winston >= 3.0.0` (verified on Winston `3.19.x` in CI; optional peer dependency—core `maskora` works without installing `winston`).
+- **Format pipeline behavior:** Preserves `info.level`, `Symbol.for('level')`, and safe `timestamp` values while deeply masking metadata, arrays, `Error` instances, `stack` strings, `child()` default metadata, and `Symbol.for('splat')` arguments without mutating caller objects.
+- **Fail-closed safety:** Under `failureMode: 'throw'`, transform failures raise a sanitized `MaskoraError` before logs reach transports. Under `failureMode: 'redact'`, failing fields (or the entire entry if info itself is invalid) redact fail-closed while preserving `Symbol.for('level')`.
+- **Missing peer or invalid target:** Passing a non-object logger target to `createMaskoraWinston` throws `MaskoraIntegrationError` (with install hint `npm install winston` if `winston` is not installed).
+- **Combining `{ maskora }` and inline `MaskoraOptions`:** Pass either `{ maskora }` OR inline `MaskoraOptions`, never both together.
+
+---
+
+## 11. Limitations & Troubleshooting
+
+- **Bypassing the wrapper:** Calling `rawLogger.info(...)` or `winston.info(...)` directly bypasses `createMaskoraWinston`. Prefer configuring `createMaskoraWinstonFormat()` directly on the logger pipeline.
+- **No global monkey-patching:** `createMaskoraWinston` and `createMaskoraWinstonFormat` leave global `winston` and caller objects untouched.

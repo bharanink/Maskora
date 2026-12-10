@@ -3,6 +3,41 @@
  * Designed to avoid invoking getters, mutating prototypes, or leaking sensitive values in errors.
  */
 
+const MASKORA_ERROR_TAGS = Symbol.for('maskora.errorTags');
+
+function attachMaskoraErrorTags(instance: Error, tags: readonly string[]): void {
+  Object.defineProperty(instance, MASKORA_ERROR_TAGS, {
+    value: Object.freeze([...tags]),
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
+}
+
+function isPrototypeInstanceOf(ctor: unknown, instance: unknown): boolean {
+  if (
+    typeof ctor !== 'function' ||
+    (typeof instance !== 'object' && typeof instance !== 'function') ||
+    instance === null
+  ) {
+    return false;
+  }
+  const proto: unknown = (ctor as { readonly prototype?: unknown }).prototype;
+  return (
+    typeof proto === 'object' &&
+    proto !== null &&
+    Object.prototype.isPrototypeOf.call(proto, instance)
+  );
+}
+
+function hasMaskoraErrorTag(value: unknown, tag: string): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const tags = (value as Record<symbol, unknown>)[MASKORA_ERROR_TAGS];
+  return Array.isArray(tags) && tags.includes(tag);
+}
+
 /**
  * Base error thrown by Maskora for configuration, masking, or integration failures.
  * Never includes raw sensitive values or caller secrets in error messages.
@@ -11,6 +46,14 @@ export class MaskoraError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'MaskoraError';
+    attachMaskoraErrorTags(this, ['MaskoraError']);
+  }
+
+  static override [Symbol.hasInstance](instance: unknown): boolean {
+    if (this === MaskoraError) {
+      return isPrototypeInstanceOf(this, instance) || hasMaskoraErrorTag(instance, 'MaskoraError');
+    }
+    return isPrototypeInstanceOf(this, instance);
   }
 }
 
@@ -21,6 +64,17 @@ export class MaskoraConfigurationError extends MaskoraError {
   constructor(message: string) {
     super(message);
     this.name = 'MaskoraConfigurationError';
+    attachMaskoraErrorTags(this, ['MaskoraError', 'MaskoraConfigurationError']);
+  }
+
+  static override [Symbol.hasInstance](instance: unknown): boolean {
+    if (this === MaskoraConfigurationError) {
+      return (
+        isPrototypeInstanceOf(this, instance) ||
+        hasMaskoraErrorTag(instance, 'MaskoraConfigurationError')
+      );
+    }
+    return isPrototypeInstanceOf(this, instance);
   }
 }
 
@@ -32,6 +86,16 @@ export class MaskoraMaskingError extends MaskoraError {
   constructor(message: string) {
     super(message);
     this.name = 'MaskoraMaskingError';
+    attachMaskoraErrorTags(this, ['MaskoraError', 'MaskoraMaskingError']);
+  }
+
+  static override [Symbol.hasInstance](instance: unknown): boolean {
+    if (this === MaskoraMaskingError) {
+      return (
+        isPrototypeInstanceOf(this, instance) || hasMaskoraErrorTag(instance, 'MaskoraMaskingError')
+      );
+    }
+    return isPrototypeInstanceOf(this, instance);
   }
 }
 
@@ -43,6 +107,17 @@ export class MaskoraIntegrationError extends MaskoraError {
   constructor(message: string) {
     super(message);
     this.name = 'MaskoraIntegrationError';
+    attachMaskoraErrorTags(this, ['MaskoraError', 'MaskoraIntegrationError']);
+  }
+
+  static override [Symbol.hasInstance](instance: unknown): boolean {
+    if (this === MaskoraIntegrationError) {
+      return (
+        isPrototypeInstanceOf(this, instance) ||
+        hasMaskoraErrorTag(instance, 'MaskoraIntegrationError')
+      );
+    }
+    return isPrototypeInstanceOf(this, instance);
   }
 }
 

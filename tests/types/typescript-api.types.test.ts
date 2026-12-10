@@ -1,6 +1,8 @@
 import type { Request as ExpressRequest } from 'express';
 import type { FastifyRequest } from 'fastify';
+import pino from 'pino';
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import winston from 'winston';
 import {
   MaskoraConfigurationError,
   MaskoraIntegrationError,
@@ -23,7 +25,10 @@ import {
 } from '../../src/index';
 import {
   createMaskoraConsole,
+  createSafeConsole,
   type MaskoraConsoleOptions,
+  type SafeConsole,
+  type SafeConsoleOptions,
 } from '../../src/integrations/console/index';
 import {
   maskoraExpress,
@@ -42,9 +47,16 @@ import {
   MaskoraService,
   type MaskoraNestModuleOptions,
 } from '../../src/integrations/nestjs/index';
-import { createMaskoraPino, type MaskoraPinoOptions } from '../../src/integrations/pino/index';
+import {
+  createMaskoraPino,
+  createMaskoraPinoOptions,
+  type MaskoraPinoLoggerOptions,
+  type MaskoraPinoOptions,
+} from '../../src/integrations/pino/index';
 import {
   createMaskoraWinston,
+  createMaskoraWinstonFormat,
+  type MaskoraWinstonFormat,
   type MaskoraWinstonOptions,
 } from '../../src/integrations/winston/index';
 
@@ -107,8 +119,29 @@ describe('TypeScript Public API & Compile-Time Contract Checks', () => {
     expectTypeOf<MaskoraNestModuleOptions['maskResponse']>().toEqualTypeOf<boolean | undefined>();
 
     expectTypeOf(createMaskoraPino).toBeFunction();
+    expectTypeOf(createMaskoraPinoOptions).toBeFunction();
     expectTypeOf(createMaskoraWinston).toBeFunction();
+    expectTypeOf(createMaskoraWinstonFormat).toBeFunction();
     expectTypeOf(createMaskoraConsole).toBeFunction();
+    expectTypeOf(createSafeConsole).toBeFunction();
+
+    const pinoOpts: MaskoraPinoLoggerOptions = createMaskoraPinoOptions({
+      sensitiveKeys: ['employeeId'],
+    });
+    const nativePinoLogger = pino(pinoOpts);
+    expectTypeOf(nativePinoLogger.info).toBeFunction();
+
+    const winstonFmt: MaskoraWinstonFormat = createMaskoraWinstonFormat({
+      sensitiveKeys: ['employeeId'],
+    });
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
+    const combinedFormat = winston.format.combine(winstonFmt, winston.format.json());
+    expectTypeOf(combinedFormat).toBeObject();
+
+    const safeConsole: SafeConsole = createSafeConsole({
+      replacement: '[MASKED]',
+    } satisfies SafeConsoleOptions);
+    expectTypeOf(safeConsole.log).toBeFunction();
     expectTypeOf(maskoraExpress()).toEqualTypeOf<ExpressMiddleware>();
     expectTypeOf(maskoraFastify).toEqualTypeOf<MaskoraFastifyPlugin>();
     expectTypeOf<ExpressRequest['maskora']>().toEqualTypeOf<MaskedHttpRequest | undefined>();

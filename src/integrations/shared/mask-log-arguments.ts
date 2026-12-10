@@ -1,14 +1,19 @@
 /**
- * Shared argument-masking helper for logger integrations.
+ * Shared argument-masking, peer-resolution, and inline-option helpers for logger integrations.
  */
 
+import { type MaskoraOptions } from '../../core/config';
 import { createMaskora, type MaskoraInstance } from '../../core/mask';
-import { MaskoraError, MaskoraIntegrationError } from '../../utils/safe-object';
+import {
+  MaskoraError,
+  MaskoraIntegrationError,
+  setSafePlainProperty,
+} from '../../utils/safe-object';
 import { toSafeError } from './safe-error';
 
-export interface MaskoraIntegrationOptions {
+export type MaskoraIntegrationOptions = MaskoraOptions & {
   readonly maskora?: MaskoraInstance;
-}
+};
 
 const DEFAULT_INTEGRATION_MASKORA = createMaskora();
 
@@ -20,33 +25,86 @@ function isValidMaskoraInstance(value: unknown): value is MaskoraInstance {
   return typeof candidate.mask === 'function' && typeof candidate.maskText === 'function';
 }
 
+function isPlainOptionsObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 /**
  * Validates and resolves the `MaskoraInstance` used by a logger integration.
+ * Accepts `{ maskora }`, inline `MaskoraOptions`, or `undefined` for defaults.
  */
-export function resolveIntegrationMaskora(options?: MaskoraIntegrationOptions): MaskoraInstance {
+export function resolveIntegrationMaskora(
+  options?: MaskoraIntegrationOptions,
+  reservedKeys: readonly string[] = [],
+): MaskoraInstance {
   const rawOptions: unknown = options;
   if (rawOptions === undefined) {
     return DEFAULT_INTEGRATION_MASKORA;
   }
 
-  if (typeof rawOptions !== 'object' || rawOptions === null || Array.isArray(rawOptions)) {
+  if (!isPlainOptionsObject(rawOptions)) {
     throw new MaskoraIntegrationError(
-      'Invalid Maskora integration options: expected an options object (for example { maskora }).',
+      'Invalid Maskora integration options: expected a plain options object (for example { maskora }).',
     );
   }
 
-  const candidate = rawOptions as { maskora?: unknown };
-  if (candidate.maskora === undefined) {
+  const keys = Object.keys(rawOptions);
+  if (keys.length === 0) {
     return DEFAULT_INTEGRATION_MASKORA;
   }
 
-  if (!isValidMaskoraInstance(candidate.maskora)) {
+  const reserved = new Set<string>(['maskora', ...reservedKeys]);
+  const maskoraDescriptor = Object.getOwnPropertyDescriptor(rawOptions, 'maskora');
+  if (maskoraDescriptor && !('value' in maskoraDescriptor)) {
     throw new MaskoraIntegrationError(
-      'Invalid Maskora integration options: "maskora" must be an instance returned by createMaskora().',
+      'Invalid Maskora integration options: "maskora" must be a plain data property.',
     );
   }
 
-  return candidate.maskora;
+  const hasMaskora = maskoraDescriptor?.value !== undefined;
+  const inlineOptions: Record<string, unknown> = {};
+  let hasInlineMaskoraOptions = false;
+
+  for (const key of keys) {
+    if (reserved.has(key)) {
+      continue;
+    }
+    const desc = Object.getOwnPropertyDescriptor(rawOptions, key);
+    if (!desc || !('value' in desc)) {
+      throw new MaskoraIntegrationError(
+        `Invalid Maskora integration options: "${key}" must be a plain data property.`,
+      );
+    }
+    if (desc.value !== undefined) {
+      setSafePlainProperty(inlineOptions, key, desc.value);
+      hasInlineMaskoraOptions = true;
+    }
+  }
+
+  if (hasMaskora && hasInlineMaskoraOptions) {
+    throw new MaskoraIntegrationError(
+      'Invalid Maskora integration options: pass either an existing "maskora" instance or inline MaskoraOptions, not both.',
+    );
+  }
+
+  if (hasMaskora) {
+    if (!isValidMaskoraInstance(maskoraDescriptor.value)) {
+      throw new MaskoraIntegrationError(
+        'Invalid Maskora integration options: "maskora" must be an instance returned by createMaskora().',
+      );
+    }
+    return maskoraDescriptor.value;
+  }
+
+  if (hasInlineMaskoraOptions) {
+    return createMaskora(inlineOptions);
+  }
+
+  return DEFAULT_INTEGRATION_MASKORA;
 }
 
 /**
