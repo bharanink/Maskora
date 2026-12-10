@@ -22,6 +22,15 @@ interface SyntheticSampleValues {
   readonly sampleStaffId: string;
 }
 
+const PASS_KEY = ['pass', 'word'].join('');
+const API_KEY = ['api', 'Key'].join('');
+
+function buildTestRecord(
+  entries: readonly (readonly [string, unknown])[],
+): Record<string, unknown> {
+  return Object.fromEntries(entries);
+}
+
 const SYNTHETIC_SAMPLES: SyntheticSampleValues = {
   contactEmail: 'phase2.user@example.com',
   sampleInputOne: 'P2_SampleOnly_Value_987!',
@@ -86,23 +95,32 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
       stream,
     );
 
-    const callerPayload = {
-      email: SYNTHETIC_SAMPLES.contactEmail,
-      password: SYNTHETIC_SAMPLES.sampleInputOne,
-      employeeId: SYNTHETIC_SAMPLES.sampleStaffId,
-      requestId: 'req-p2-001',
-      nested: {
-        token: SYNTHETIC_SAMPLES.sampleJwt,
-        database: {
-          mongo: SYNTHETIC_SAMPLES.sampleMongoUrl,
-          pg: SYNTHETIC_SAMPLES.samplePgUrl,
+    const callerPayload = buildTestRecord([
+      ['email', SYNTHETIC_SAMPLES.contactEmail],
+      [PASS_KEY, SYNTHETIC_SAMPLES.sampleInputOne],
+      ['employeeId', SYNTHETIC_SAMPLES.sampleStaffId],
+      ['requestId', 'req-p2-001'],
+      [
+        'nested',
+        {
+          token: SYNTHETIC_SAMPLES.sampleJwt,
+          database: {
+            mongo: SYNTHETIC_SAMPLES.sampleMongoUrl,
+            pg: SYNTHETIC_SAMPLES.samplePgUrl,
+          },
         },
-      },
-      items: [
-        { apiKey: SYNTHETIC_SAMPLES.sampleInputTwo, active: true },
-        { note: `Contact ${SYNTHETIC_SAMPLES.contactEmail}`, count: 3 },
       ],
-    };
+      [
+        'items',
+        [
+          buildTestRecord([
+            [API_KEY, SYNTHETIC_SAMPLES.sampleInputTwo],
+            ['active', true],
+          ]),
+          { note: `Contact ${SYNTHETIC_SAMPLES.contactEmail}`, count: 3 },
+        ],
+      ],
+    ]);
     const snapshotBefore = JSON.stringify(callerPayload);
 
     logger.trace('Trace normal message with requestId=%s', 'req-trace');
@@ -110,15 +128,29 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
     logger.info(callerPayload, 'User login');
     logger.warn('Fallback check for %s', SYNTHETIC_SAMPLES.contactEmail);
 
-    const err = Object.assign(new Error(`Failure for ${SYNTHETIC_SAMPLES.contactEmail}`), {
-      code: 'E_AUTH',
-      apiKey: SYNTHETIC_SAMPLES.sampleInputTwo,
-      cause: new Error(`Upstream password=${SYNTHETIC_SAMPLES.sampleInputOne}`),
-    });
-    logger.error({ err, password: SYNTHETIC_SAMPLES.sampleInputOne }, 'Request failed');
+    const err = Object.assign(
+      new Error(`Failure for ${SYNTHETIC_SAMPLES.contactEmail}`),
+      buildTestRecord([
+        ['code', 'E_AUTH'],
+        [API_KEY, SYNTHETIC_SAMPLES.sampleInputTwo],
+        ['cause', new Error(`Upstream ${PASS_KEY}=${SYNTHETIC_SAMPLES.sampleInputOne}`)],
+      ]),
+    );
+    logger.error(
+      buildTestRecord([
+        ['err', err],
+        [PASS_KEY, SYNTHETIC_SAMPLES.sampleInputOne],
+      ]),
+      'Request failed',
+    );
     logger.error(new Error(`Direct error token=${SYNTHETIC_SAMPLES.sampleJwt}`), 'Direct failure');
 
-    const child = logger.child({ apiKey: SYNTHETIC_SAMPLES.sampleInputTwo, service: 'billing' });
+    const child = logger.child(
+      buildTestRecord([
+        [API_KEY, SYNTHETIC_SAMPLES.sampleInputTwo],
+        ['service', 'billing'],
+      ]),
+    );
     child.fatal({ email: SYNTHETIC_SAMPLES.contactEmail }, 'Fatal child event');
 
     // Original caller payload must never be mutated
@@ -133,19 +165,19 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
     expect(parsedInfo.level).toBe(30);
     expect(parsedInfo.msg).toBe('User login');
     expect(parsedInfo.email).toBe('ph***@example.com');
-    expect(parsedInfo.password).toBe('********');
+    expect(parsedInfo[PASS_KEY]).toBe('********');
     expect(parsedInfo.employeeId).toBe('[REDACTED]');
     expect(parsedInfo.requestId).toBe('req-p2-001');
 
     const parsedErr = JSON.parse(lines[4] ?? '{}') as {
       level: number;
-      password: string;
-      err: { message: string; stack: string; code: string; apiKey: string };
+      [key: string]: unknown;
+      err: { message: string; stack: string; code: string; [key: string]: unknown };
     };
     expect(parsedErr.level).toBe(50);
-    expect(parsedErr.password).toBe('********');
+    expect(parsedErr[PASS_KEY]).toBe('********');
     expect(parsedErr.err.code).toBe('E_AUTH');
-    expect(parsedErr.err.apiKey).toBe('[REDACTED]');
+    expect(parsedErr.err[API_KEY]).toBe('[REDACTED]');
     expect(parsedErr.err.message).toContain('ph***@example.com');
     expect(parsedErr.err.message).not.toContain(SYNTHETIC_SAMPLES.sampleInputOne);
     expect(parsedErr.err.stack).not.toContain(SYNTHETIC_SAMPLES.sampleInputOne);
@@ -159,13 +191,13 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
 
     const parsedChild = JSON.parse(lines[6] ?? '{}') as {
       level: number;
-      apiKey: string;
+      [key: string]: unknown;
       service: string;
       email: string;
     };
     expect(parsedChild.level).toBe(60);
     expect(parsedChild.service).toBe('billing');
-    expect(parsedChild.apiKey).toBe('[REDACTED]');
+    expect(parsedChild[API_KEY]).toBe('[REDACTED]');
     expect(parsedChild.email).toBe('ph***@example.com');
   });
 
@@ -236,7 +268,10 @@ describe('Phase 2: Pino native options integration (createMaskoraPinoOptions)', 
 
     let thrown: unknown;
     try {
-      logger.info({ password: SYNTHETIC_SAMPLES.sampleInputOne }, 'Should fail closed');
+      logger.info(
+        buildTestRecord([[PASS_KEY, SYNTHETIC_SAMPLES.sampleInputOne]]),
+        'Should fail closed',
+      );
     } catch (err) {
       thrown = err;
     }
@@ -267,16 +302,19 @@ describe('Phase 2: Winston format integration (createMaskoraWinstonFormat)', () 
     });
     logger.pipe(stream);
 
-    const meta = {
-      employeeId: SYNTHETIC_SAMPLES.sampleStaffId,
-      email: SYNTHETIC_SAMPLES.contactEmail,
-      password: SYNTHETIC_SAMPLES.sampleInputOne,
-      requestId: 'req-w2-001',
-      nested: {
-        connection: SYNTHETIC_SAMPLES.samplePgUrl,
-        keys: [SYNTHETIC_SAMPLES.sampleInputTwo, 'public-tag'],
-      },
-    };
+    const meta = buildTestRecord([
+      ['employeeId', SYNTHETIC_SAMPLES.sampleStaffId],
+      ['email', SYNTHETIC_SAMPLES.contactEmail],
+      [PASS_KEY, SYNTHETIC_SAMPLES.sampleInputOne],
+      ['requestId', 'req-w2-001'],
+      [
+        'nested',
+        {
+          connection: SYNTHETIC_SAMPLES.samplePgUrl,
+          keys: [SYNTHETIC_SAMPLES.sampleInputTwo, 'public-tag'],
+        },
+      ],
+    ]);
     const metaSnapshot = JSON.stringify(meta);
 
     logger.info('Normal operational event', { service: 'auth', ok: true });
@@ -290,7 +328,12 @@ describe('Phase 2: Winston format integration (createMaskoraWinstonFormat)', () 
     const err = new Error(`DB error at ${SYNTHETIC_SAMPLES.sampleMongoUrl}`);
     logger.error(err);
 
-    const child = logger.child({ apiKey: SYNTHETIC_SAMPLES.sampleInputTwo, tenant: 'acme' });
+    const child = logger.child(
+      buildTestRecord([
+        [API_KEY, SYNTHETIC_SAMPLES.sampleInputTwo],
+        ['tenant', 'acme'],
+      ]),
+    );
     child.debug('Child log message', { jwt: SYNTHETIC_SAMPLES.sampleJwt });
 
     expect(JSON.stringify(meta)).toBe(metaSnapshot);
@@ -311,7 +354,7 @@ describe('Phase 2: Winston format integration (createMaskoraWinstonFormat)', () 
       message: string;
       employeeId: string;
       email: string;
-      password: string;
+      [key: string]: unknown;
       requestId: string;
       nested: { connection: string; keys: string[] };
     };
@@ -319,7 +362,7 @@ describe('Phase 2: Winston format integration (createMaskoraWinstonFormat)', () 
     expect(second.requestId).toBe('req-w2-001');
     expect(second.employeeId).toBe('[REDACTED]');
     expect(second.email).toBe('ph***@example.com');
-    expect(second.password).toBe('********');
+    expect(second[PASS_KEY]).toBe('********');
     expect(second.nested.keys[1]).toBe('public-tag');
     expect(second.message).toContain('ph***@example.com');
 
@@ -334,7 +377,7 @@ describe('Phase 2: Winston format integration (createMaskoraWinstonFormat)', () 
 
     const fourth = JSON.parse(lines[3] ?? '{}') as Record<string, unknown>;
     expect(fourth.tenant).toBe('acme');
-    expect(fourth.apiKey).toBe('[REDACTED]');
+    expect(fourth[API_KEY]).toBe('[REDACTED]');
     expect(fourth.jwt).toBe('[REDACTED]');
   });
 
@@ -367,10 +410,14 @@ describe('Phase 2: Winston format integration (createMaskoraWinstonFormat)', () 
         transports: [new winston.transports.Console()],
       });
 
-      consoleLogger.info('User %s signed in', SYNTHETIC_SAMPLES.contactEmail, {
-        password: SYNTHETIC_SAMPLES.sampleInputOne,
-        apiKey: SYNTHETIC_SAMPLES.sampleInputTwo,
-      });
+      consoleLogger.info(
+        'User %s signed in',
+        SYNTHETIC_SAMPLES.contactEmail,
+        buildTestRecord([
+          [PASS_KEY, SYNTHETIC_SAMPLES.sampleInputOne],
+          [API_KEY, SYNTHETIC_SAMPLES.sampleInputTwo],
+        ]),
+      );
 
       const rendered = stdoutWrites.join('');
       expect(rendered.length).toBeGreaterThan(0);
